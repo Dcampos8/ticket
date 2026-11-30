@@ -171,9 +171,11 @@ if (!$guardado) {
 $ticketId = $stmt->insert_id;
 $escapeHtml = static fn(string $valor): string => htmlspecialchars($valor, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $baseUrl = rtrim((string) env('APP_BASE_URL', 'https://ticket.transportesvaladez.com/'), '/') . '/';
-$rutaBaseUrl = rtrim((string) parse_url($baseUrl, PHP_URL_PATH), '/');
-$prefijoTicket = preg_match('~/ticket$~i', $rutaBaseUrl) ? '' : 'ticket/';
-$urlImagen = $nombre_imagen !== null ? $baseUrl . $prefijoTicket . 'uploads/' . rawurlencode($nombre_imagen) : '';
+$partesBaseUrl = parse_url($baseUrl);
+$origenBaseUrl = is_array($partesBaseUrl) && !empty($partesBaseUrl['scheme']) && !empty($partesBaseUrl['host'])
+    ? $partesBaseUrl['scheme'] . '://' . $partesBaseUrl['host'] . (!empty($partesBaseUrl['port']) ? ':' . $partesBaseUrl['port'] : '')
+    : rtrim($baseUrl, '/');
+$urlImagen = $nombre_imagen !== null ? $origenBaseUrl . '/uploads/' . rawurlencode($nombre_imagen) : '';
 
 // ===============================
 // 📧 ENVÍO DE CORREO
