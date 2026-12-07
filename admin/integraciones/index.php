@@ -109,8 +109,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     elseif (($_POST['accion'] ?? '') === 'probar_conexion_sqlserver' && $usarPuenteSql) {
         try {
             $envioSql = leerPuenteSqlServer($conexion);
-            $mensaje = sprintf('El puente HTTPS recibió %d usuarios. Último envío: %s UTC.',
-                count($envioSql['filas']), gmdate('Y-m-d H:i:s', (int) $envioSql['version']));
+            $ultimoEnvio = (new DateTimeImmutable('@' . $envioSql['version']))
+                ->setTimezone(new DateTimeZone('America/Mexico_City'));
+            $mensaje = sprintf('El puente HTTPS recibió %d usuarios. Último envío: %s (hora de Ciudad de México).',
+                count($envioSql['filas']), $ultimoEnvio->format('Y-m-d H:i:s'));
         } catch (Throwable $e) {
             $error = 'No hay un envío vigente del puente. Verifica la migración y ejecuta el script en el servidor local.';
         }

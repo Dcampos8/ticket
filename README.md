@@ -64,6 +64,8 @@ Ajusta host y puerto a los valores reales. En `.env`, configura `DB2_HOST`, `DB2
 
 El script envía únicamente usuario, nombre, correo y estado mediante HTTPS. Las contraseñas existentes se conservan y las cuentas administrativas se omiten. Después de agregar una cuenta nueva, asígnale una contraseña desde **Usuarios** para que pueda iniciar sesión.
 
+Para programar el envío en Windows, ejecuta `./enviar-usuarios-sqlserver.ps1 -Programar` desde PowerShell en `192.168.10.39`. Indica la base, la cuenta SQL de lectura, el secreto del puente y la contraseña de la cuenta actual de Windows. Se registra la tarea **Tickets - Puente SQL Server** a las 07:00 y 19:00 del servidor, con un primer intento inmediato. Los datos de SQL y el secreto se guardan con el cifrado de credenciales de Windows bajo la cuenta que ejecuta la tarea. Verifica el último envío con **Probar conexión** en tickets. La vista previa y la aplicación de cambios siguen siendo manuales.
+
 La sincronización manual es solo para superadministradores.
 
 La migración `sql/migrations/20261109_usuarios_fecha_creacion.sql` agrega una fecha de creación para las cuentas nuevas y la lista de usuarios. Los registros anteriores quedan sin fecha porque la tabla no conserva el dato histórico.
