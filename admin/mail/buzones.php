@@ -43,7 +43,7 @@ try {
 
     require_once ROOT_PATH . 'backend/conexion.php';
     try {
-        $catalogo = $conexion->query('SELECT id, usuario, nombre_completo FROM usuarios ORDER BY nombre_completo, usuario');
+        $catalogo = $conexion->query('SELECT id, usuario, nombre_completo FROM usuarios WHERE activo = 1 ORDER BY nombre_completo, usuario');
         $registros = $conexion->query('SELECT buzon_id, usuarios_json FROM hostinger_buzones_responsables');
         if (!$catalogo || !$registros) {
             throw new RuntimeException();
@@ -70,7 +70,7 @@ try {
         $ids = [];
         foreach ($seleccion as $id) {
             if (!is_string($id) || !ctype_digit($id) || !isset($usuarios[(int) $id])) {
-                throw new RuntimeException('Una persona seleccionada ya no está disponible.');
+                throw new RuntimeException('Solo puedes asignar usuarios activos. Recarga la lista y vuelve a intentar.');
             }
             $ids[(int) $id] = (int) $id;
         }
@@ -141,74 +141,97 @@ $escapar = static fn(string $valor): string => htmlspecialchars($valor, ENT_QUOT
 $url = static fn(array $opciones): string => $escapar('?' . http_build_query(['q' => $busqueda] + $opciones));
 include ROOT_PATH . 'admin/menu.php';
 ?>
-<main class="container-fluid px-4 py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+<link rel="stylesheet" href="<?= BASE_URL ?>css/buzones-hostinger.css?v=<?= filemtime(ROOT_PATH . 'css/buzones-hostinger.css') ?>">
+<main class="buzones-page">
+    <header class="buzones-hero">
+        <span class="buzones-hero-icon" aria-hidden="true"><i class="fas fa-envelope"></i></span>
         <div>
-            <h1 class="h3 mb-1">Buzones de Hostinger</h1>
-            <p class="text-muted mb-0"><?= $escapar($dominio) ?></p>
+            <h1>Buzones de Hostinger</h1>
+            <p><?= $escapar($dominio) ?></p>
         </div>
-        <a class="btn btn-outline-secondary" href="<?= BASE_URL ?>admin/integraciones/?tab=servicios#HOSTINGER_API_TOKEN">Configurar conexión</a>
-    </div>
+        <a class="btn btn-outline-secondary buzones-config" href="<?= BASE_URL ?>admin/integraciones/?tab=servicios#HOSTINGER_API_TOKEN"><i class="fas fa-cog me-2" aria-hidden="true"></i>Configurar conexión</a>
+    </header>
     <?php if ($error !== ''): ?>
         <div class="alert alert-warning" role="alert"><?= $escapar($error) ?></div>
     <?php elseif ($guardado): ?>
         <div class="alert alert-success" role="status">Asignación guardada.</div>
     <?php endif; ?>
 
-    <form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
-        <div>
-            <label for="buzon-busqueda" class="form-label">Dirección de correo</label>
-            <input id="buzon-busqueda" name="q" type="search" class="form-control" value="<?= $escapar($busqueda) ?>">
+    <section class="buzones-panel" aria-label="Listado de buzones">
+        <div class="buzones-toolbar">
+            <form method="get" role="search" aria-label="Buscar buzones">
+                <label for="buzon-busqueda" class="visually-hidden">Dirección de correo</label>
+                <div class="buzones-search">
+                    <i class="fas fa-search" aria-hidden="true"></i>
+                    <input id="buzon-busqueda" name="q" type="search" class="form-control" placeholder="Buscar por correo…" value="<?= $escapar($busqueda) ?>">
+                </div>
+                <button class="btn btn-danger" type="submit">Buscar</button>
+                <?php if ($busqueda !== ''): ?>
+                    <a class="btn btn-link" href="?">Limpiar</a>
+                <?php endif; ?>
+            </form>
+            <?php if ($error === '' && $total > 0): ?>
+                <a class="btn btn-outline-secondary" href="<?= $url(['exportar' => 'csv']) ?>"><i class="fas fa-download me-2" aria-hidden="true"></i>Exportar CSV</a>
+            <?php endif; ?>
         </div>
-        <button class="btn btn-primary" type="submit">Buscar</button>
-        <?php if ($error === '' && $total > 0): ?>
-            <a class="btn btn-outline-primary" href="<?= $url(['exportar' => 'csv']) ?>">Exportar CSV</a>
-        <?php endif; ?>
-    </form>
 
     <?php if ($error === '' && $buzones === []): ?>
-        <p class="text-muted">Esta página no tiene buzones para mostrar.</p>
+        <p class="buzones-empty"><?= $busqueda === '' ? 'No hay buzones para mostrar.' : 'No encontramos buzones con esa dirección.' ?></p>
     <?php elseif ($error === ''): ?>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle">
-                <thead><tr><th scope="col">Dirección</th><th scope="col">Estado</th><th scope="col">Personas asignadas</th></tr></thead>
-                <tbody>
-                <?php foreach ($buzones as $buzon): ?>
-                    <tr>
-                        <td><?= $escapar($buzon['address']) ?></td>
-                        <td><?= $escapar($buzon['status']) ?></td>
-                        <td>
-                            <?= $escapar($personasDelBuzon($buzon['id'])) ?>
+        <ul class="buzones-list">
+                <?php foreach ($buzones as $buzon):
+                    $estado = strtolower($buzon['status']);
+                    $etiquetaEstado = match ($estado) {
+                        'active' => 'Activo', 'inactive' => 'Inactivo', 'suspended' => 'Suspendido',
+                        default => $buzon['status'],
+                    };
+                ?>
+                    <li class="buzones-row">
+                        <div class="buzones-address">
+                            <span class="buzones-row-icon" aria-hidden="true"><i class="fas fa-envelope"></i></span>
+                            <strong><?= $escapar($buzon['address']) ?></strong>
+                        </div>
+                        <span class="buzones-status <?= $estado === 'active' ? 'is-active' : '' ?>"><?= $escapar($etiquetaEstado) ?></span>
+                        <div class="buzones-people">
+                            <small>Personas asignadas</small>
+                            <span><?= $escapar($personasDelBuzon($buzon['id'])) ?></span>
+                        </div>
+                        <div class="buzones-action">
+                            <?php if ($editar !== $buzon['id']): ?>
+                                <a class="btn btn-sm btn-outline-secondary" href="<?= $url(['pagina' => $pagina, 'editar' => $buzon['id']]) ?>#editar-asignacion"><i class="fas fa-user-edit me-1" aria-hidden="true"></i>Editar asignación</a>
+                            <?php endif; ?>
+                        </div>
                             <?php if ($editar === $buzon['id']): ?>
-                                <form method="post" action="<?= $url(['pagina' => $pagina, 'editar' => $editar]) ?>" class="mt-2">
+                                <form id="editar-asignacion" method="post" action="<?= $url(['pagina' => $pagina, 'editar' => $editar]) ?>#editar-asignacion" class="buzones-editor">
                                     <input type="hidden" name="csrf_token" value="<?= $escapar($csrf) ?>">
                                     <input type="hidden" name="buzon_id" value="<?= $escapar($buzon['id']) ?>">
                                     <fieldset class="mb-2">
-                                        <legend class="fs-6">Marca una o varias personas</legend>
-                                        <div class="overflow-auto" style="max-height: 14rem">
+                                        <legend class="fs-6">Marca una o varias personas activas</legend>
+                                        <?php if (!$usuarios): ?>
+                                            <p class="text-muted mb-2">No hay usuarios activos disponibles.</p>
+                                        <?php endif; ?>
+                                        <div class="buzones-picker">
                                             <?php foreach ($usuarios as $id => $usuario): ?>
-                                                <label class="form-check">
+                                                <label class="buzones-person">
                                                     <input class="form-check-input" type="checkbox" name="personas[]" value="<?= $id ?>" <?= in_array($id, $asignaciones[$editar] ?? [], true) ? 'checked' : '' ?>>
-                                                    <span class="form-check-label"><?= $escapar(trim($usuario['nombre_completo'] ?? '') ?: $usuario['usuario']) ?> (<?= $escapar($usuario['usuario']) ?>)</span>
+                                                    <span><strong><?= $escapar(trim($usuario['nombre_completo'] ?? '') ?: $usuario['usuario']) ?></strong><small><?= $escapar($usuario['usuario']) ?></small></span>
                                                 </label>
                                             <?php endforeach; ?>
                                         </div>
                                     </fieldset>
-                                    <button class="btn btn-sm btn-primary" type="submit">Guardar</button>
+                                    <button class="btn btn-sm btn-danger" type="submit">Guardar asignación</button>
                                     <a class="btn btn-sm btn-outline-secondary" href="<?= $url(['pagina' => $pagina]) ?>">Cancelar</a>
                                 </form>
-                            <?php else: ?>
-                                <a class="btn btn-sm btn-outline-secondary ms-2" href="<?= $url(['pagina' => $pagina, 'editar' => $buzon['id']]) ?>">Editar asignación</a>
                             <?php endif; ?>
-                        </td>
-                    </tr>
+                    </li>
                 <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
+        </ul>
     <?php endif; ?>
-    <?php if ($error === '' && $ultimaPagina > 1): ?>
-        <nav class="d-flex align-items-center gap-3" aria-label="Páginas de buzones">
+    <?php if ($error === '' && $total > 0): ?>
+        <footer class="buzones-footer">
+            <span><?= $total ?> <?= $total === 1 ? 'buzón' : 'buzones' ?></span>
+        <?php if ($ultimaPagina > 1): ?>
+        <nav class="d-flex flex-wrap align-items-center gap-3" aria-label="Páginas de buzones">
             <?php if ($pagina > 1): ?>
                 <a class="btn btn-outline-secondary" href="<?= $url(['pagina' => min($pagina - 1, $ultimaPagina)]) ?>">Anterior</a>
             <?php endif; ?>
@@ -217,5 +240,8 @@ include ROOT_PATH . 'admin/menu.php';
                 <a class="btn btn-outline-secondary" href="<?= $url(['pagina' => $pagina + 1]) ?>">Siguiente</a>
             <?php endif; ?>
         </nav>
+        <?php endif; ?>
+        </footer>
     <?php endif; ?>
+    </section>
 </main>
