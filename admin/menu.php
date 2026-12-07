@@ -174,6 +174,7 @@ function checkActive($target, $currentPath, $dropdowns = []) {
             <?php if (esAdminOSuperior()): ?><li><a class="dropdown-item" href="<?= BASE_URL ?>admin/usuarios/crear_usuario.php"><i class="fas fa-user-plus me-2"></i>Agregar usuario</a></li><?php endif; ?>
             <?php if (tieneModulo('avisos')): ?><li><a class="dropdown-item" href="<?= BASE_URL ?>admin/avisos/gestionar_aviso.php"><i class="fas fa-bullhorn me-2"></i>Gestionar avisos</a></li><?php endif; ?>
             <?php if (esSuperAdmin()): ?><li><a class="dropdown-item" href="<?= BASE_URL ?>admin/integraciones/"><i class="fas fa-plug me-2"></i>Conexiones e integraciones</a></li><?php endif; ?>
+            <?php if (esSuperAdmin()): ?><li><a class="dropdown-item" href="<?= BASE_URL ?>admin/mail/buzones.php"><i class="fas fa-envelope me-2"></i>Buzones de Hostinger</a></li><?php endif; ?>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item text-danger fw-bold" href="<?= BASE_URL ?>core/logout.php"><i class="fas fa-power-off me-2"></i>Salir</a></li>
           </ul>

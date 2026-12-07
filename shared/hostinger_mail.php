@@ -1,0 +1,67 @@
+<?php
+
+function consultarCorreoHostinger(string $token, string $ruta, array $parametros): array
+{
+    if (!function_exists('curl_init')) {
+        throw new RuntimeException('La consulta requiere la extensión cURL de PHP.');
+    }
+    if (preg_match('/[\r\n]/', $token)) {
+        throw new RuntimeException('Revisa el formato del token en Conexiones e integraciones.');
+    }
+
+    $url = 'https://developers.hostinger.com/api/mail/v1/' . $ruta . '?' . http_build_query($parametros);
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Authorization: Bearer ' . $token],
+    ]);
+    $contenido = curl_exec($curl);
+    $estado = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    if ($estado === 401 || $estado === 403) {
+        throw new RuntimeException('Hostinger rechazó el acceso. Revisa el token y los permisos de la cuenta.');
+    }
+    if ($estado === 429) {
+        throw new RuntimeException('Hostinger limitó las consultas. Espera un momento y vuelve a intentar.');
+    }
+    $respuesta = is_string($contenido) ? json_decode($contenido, true) : null;
+    if ($estado !== 200 || !is_array($respuesta['data'] ?? null)) {
+        throw new RuntimeException('No se pudo consultar el listado de Hostinger. Intenta de nuevo.');
+    }
+
+    return $respuesta;
+}
+
+function buscarPlanCorreoHostinger(string $token, string $dominio): string
+{
+    $planes = consultarCorreoHostinger($token, 'orders', ['domain' => $dominio]);
+    foreach ($planes['data'] as $plan) {
+        if (strcasecmp($plan['domain']['name'] ?? '', $dominio) === 0 && !empty($plan['id'])) {
+            return $plan['id'];
+        }
+    }
+    throw new RuntimeException('La cuenta de Hostinger no devolvió un plan de correo para este dominio.');
+}
+
+function consultarBuzonesHostinger(string $token, string $plan, string $busqueda, int $pagina): array
+{
+    $parametros = ['page' => $pagina, 'sort' => 'address'];
+    if ($busqueda !== '') {
+        $parametros['search'] = $busqueda;
+    }
+    $respuesta = consultarCorreoHostinger($token, 'orders/' . rawurlencode($plan) . '/mailboxes', $parametros);
+    $total = $respuesta['meta']['total'] ?? null;
+    $porPagina = $respuesta['meta']['perPage'] ?? $respuesta['meta']['per_page'] ?? null;
+    if (!is_int($total) || $total < 0 || !is_int($porPagina) || $porPagina < 1) {
+        throw new RuntimeException('Hostinger devolvió una paginación inválida.');
+    }
+    $respuesta['meta']['perPage'] = $porPagina;
+    return $respuesta;
+}
+
+function celdaCsvHostinger(string $valor): string
+{
+    // Los programas de hojas de cálculo pueden evaluar fórmulas al abrir un CSV.
+    return preg_match('/^(?:[\t\r\n]|\s*[=+@-])/u', $valor) ? "'" . $valor : $valor;
+}

@@ -13,6 +13,7 @@ $modoVistaPrevia = 'full';
 $pestanasValidas = ['marca', 'usuarios', 'disponibilidad', 'servicios'];
 $pestanaActiva = in_array((string) ($_GET['tab'] ?? ''), $pestanasValidas, true) ? (string) $_GET['tab'] : 'marca';
 $campos = [
+    'HOSTINGER_API_TOKEN' => ['Buzones de Hostinger', 'Token de la API de Hostinger', true, 'password'],
     'MAIL_MENSAJERIA_HOST' => ['Correo de mensajería', 'Servidor SMTP', false, 'text'],
     'MAIL_MENSAJERIA_USER' => ['Correo de mensajería', 'Usuario', false, 'text'],
     'MAIL_MENSAJERIA_PASS' => ['Correo de mensajería', 'Contraseña', true, 'password'],
