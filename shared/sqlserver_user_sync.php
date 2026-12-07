@@ -30,13 +30,13 @@ function obtenerUsuariosSqlServer(): array
 }
 
 /** Construye una vista previa segura que no incluye contraseña ni hash. */
-function previsualizarUsuariosSqlServer(mysqli $mysql, string $mode = 'full'): array
+function previsualizarUsuariosSqlServer(mysqli $mysql, string $mode = 'full', ?array $filasPuente = null): array
 {
     if (!in_array($mode, ['full', 'insert_only'], true)) {
         throw new InvalidArgumentException('Modo de vista previa no válido.');
     }
-    $rows = obtenerUsuariosSqlServer();
-    $existing = $mysql->prepare('SELECT id FROM usuarios WHERE usuario = ? LIMIT 1');
+    $rows = $filasPuente ?? obtenerUsuariosSqlServer();
+    $existing = $mysql->prepare('SELECT id, rol FROM usuarios WHERE usuario = ? LIMIT 1');
     if (!$existing) {
         throw new RuntimeException('No se pudo preparar la consulta de vista previa en MySQL.');
     }
@@ -49,7 +49,8 @@ function previsualizarUsuariosSqlServer(mysqli $mysql, string $mode = 'full'): a
             if ($user === '') continue;
             $existing->bind_param('s', $user);
             $existing->execute();
-            $found = (bool) $existing->get_result()->fetch_assoc();
+            $cuenta = $existing->get_result()->fetch_assoc();
+            $found = (bool) $cuenta;
             $hasPassword = (string) ($row['elpassword'] ?? '') !== '';
             $status = strtoupper(trim((string) ($row['status'] ?? '')));
             $active = $status === 'A';
@@ -63,7 +64,9 @@ function previsualizarUsuariosSqlServer(mysqli $mysql, string $mode = 'full'): a
             } elseif (!$found && !$active) {
                 $action = 'Omitir: cuenta inactiva';
                 $stats['omitir_inactivos']++;
-            } elseif (!$hasPassword && !$found) {
+            } elseif ($filasPuente !== null && $found && $cuenta['rol'] !== 'usuario') {
+                $action = 'Omitir: cuenta administrativa';
+            } elseif ($filasPuente === null && !$hasPassword && !$found) {
                 $action = 'Omitir: falta contraseña';
                 $stats['omitir_sin_contrasena']++;
             } elseif ($found) {
@@ -84,7 +87,9 @@ function previsualizarUsuariosSqlServer(mysqli $mysql, string $mode = 'full'): a
                 'nombre' => $name,
                 'email' => $email,
                 'estado' => $active ? 'Activo' : ($status === 'B' ? 'Inactivo' : 'Inactivo (estado no reconocido)'),
-                'contrasena' => $hasPassword ? 'Disponible; se guardará como hash' : 'Vacía',
+                'contrasena' => $filasPuente !== null
+                    ? ($found ? 'Se conserva' : ($active ? 'Asignar al usuario después del alta' : 'No aplica'))
+                    : ($hasPassword ? 'Disponible; se guardará como hash' : 'Vacía'),
                 'accion' => $action,
             ];
         }
@@ -101,14 +106,14 @@ function previsualizarUsuariosSqlServer(mysqli $mysql, string $mode = 'full'): a
  * full actualiza las columnas sincronizadas de cuentas existentes y solo agrega nuevas activas;
  * insert_only agrega nuevas activas y omite existentes e inactivas.
  */
-function sincronizarUsuariosSqlServer(mysqli $mysql, string $mode): array
+function sincronizarUsuariosSqlServer(mysqli $mysql, string $mode, ?array $filasPuente = null): array
 {
     if (!in_array($mode, ['full', 'insert_only'], true)) {
         throw new InvalidArgumentException('Modo de sincronización no válido.');
     }
 
-    $sourceRows = obtenerUsuariosSqlServer();
-    $existing = $mysql->prepare('SELECT id FROM usuarios WHERE usuario = ? LIMIT 1');
+    $sourceRows = $filasPuente ?? obtenerUsuariosSqlServer();
+    $existing = $mysql->prepare('SELECT id, rol FROM usuarios WHERE usuario = ? LIMIT 1');
     $upsert = $mysql->prepare(
         'INSERT INTO usuarios (usuario, contrasena, nombre_completo, email, area, rol, activo)
          VALUES (?, ?, ?, ?, ?, \'usuario\', ?)
@@ -121,6 +126,7 @@ function sincronizarUsuariosSqlServer(mysqli $mysql, string $mode): array
     );
     $updateWithoutPassword = $mysql->prepare(
         'UPDATE usuarios SET nombre_completo = ?, email = ?, activo = ? WHERE usuario = ?'
+        . ($filasPuente !== null ? " AND rol = 'usuario'" : '')
     );
     if (!$existing || !$upsert || !$insert || !$updateWithoutPassword) {
         throw new RuntimeException('No se pudieron preparar las consultas de sincronización en MySQL.');
@@ -140,6 +146,10 @@ function sincronizarUsuariosSqlServer(mysqli $mysql, string $mode): array
             $existing->bind_param('s', $user);
             $existing->execute();
             $found = $existing->get_result()->fetch_assoc();
+            if ($filasPuente !== null && $found && $found['rol'] !== 'usuario') {
+                $stats['omitidos']++;
+                continue;
+            }
             $active = strtoupper(trim((string) ($row['status'] ?? ''))) === 'A' ? 1 : 0;
             if ($mode === 'insert_only' && ($found || !$active)) {
                 $stats['omitidos']++;
@@ -151,8 +161,11 @@ function sincronizarUsuariosSqlServer(mysqli $mysql, string $mode): array
                 continue;
             }
 
+            if ($filasPuente !== null && !$found) {
+                $plainPassword = bin2hex(random_bytes(32));
+            }
             if ($plainPassword === '') {
-                $stats['sin_contrasena']++;
+                if ($filasPuente === null) $stats['sin_contrasena']++;
                 if ($mode === 'full' && $found) {
                     $name = trim((string) ($row['nombre'] ?? ''));
                     $email = trim((string) ($row['email'] ?? ''));
@@ -175,7 +188,7 @@ function sincronizarUsuariosSqlServer(mysqli $mysql, string $mode): array
             $email = trim((string) ($row['email'] ?? ''));
             $email = $email === '' ? null : $email;
             $area = 'Sin asignar';
-            if ($mode === 'full') {
+            if ($mode === 'full' && $filasPuente === null) {
                 $upsert->bind_param('sssssi', $user, $hash, $name, $email, $area, $active);
                 if (!$upsert->execute()) {
                     throw new RuntimeException('Falló una escritura de sincronización en MySQL.');

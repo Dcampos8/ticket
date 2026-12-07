@@ -4,6 +4,7 @@ require_once ROOT_PATH . 'shared/permisos.php';
 require_once ROOT_PATH . 'shared/security.php';
 require_once ROOT_PATH . 'shared/integration_settings.php';
 require_once ROOT_PATH . 'shared/sqlserver_user_sync.php';
+require_once ROOT_PATH . 'shared/sqlserver_bridge.php';
 if (!esSuperAdmin()) { http_response_code(403); exit('Acceso denegado.'); }
 $csrf = asegurarTokenCsrf();
 $mensaje = '';
@@ -13,6 +14,7 @@ $modoVistaPrevia = 'full';
 $pestanasValidas = ['marca', 'usuarios', 'disponibilidad', 'servicios'];
 $pestanaActiva = in_array((string) ($_GET['tab'] ?? ''), $pestanasValidas, true) ? (string) $_GET['tab'] : 'marca';
 $campos = [
+    'SQLSERVER_BRIDGE_SECRET' => ['Puente SQL Server', 'Secreto del puente HTTPS (mínimo 32 caracteres)', true, 'password'],
     'HOSTINGER_API_TOKEN' => ['Buzones de Hostinger', 'Token de la API de Hostinger', true, 'password'],
     'MAIL_MENSAJERIA_HOST' => ['Correo de mensajería', 'Servidor SMTP', false, 'text'],
     'MAIL_MENSAJERIA_USER' => ['Correo de mensajería', 'Usuario', false, 'text'],
@@ -30,6 +32,7 @@ $campos = [
     'INTRANET_TICKET_API_SECRET' => ['Intranet', 'Secreto de integración', true, 'password'],
 ];
 $keyCifradoConfigurado = claveCifradoIntegraciones() !== null;
+$usarPuenteSql = secretoPuenteSqlServer() !== '';
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $accionPost = (string) ($_POST['accion'] ?? '');
     $pestanaActiva = match ($accionPost) {
@@ -103,6 +106,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             }
         }
     }
+    elseif (($_POST['accion'] ?? '') === 'probar_conexion_sqlserver' && $usarPuenteSql) {
+        try {
+            $envioSql = leerPuenteSqlServer($conexion);
+            $mensaje = sprintf('El puente HTTPS recibió %d usuarios. Último envío: %s UTC.',
+                count($envioSql['filas']), gmdate('Y-m-d H:i:s', (int) $envioSql['version']));
+        } catch (Throwable $e) {
+            $error = 'No hay un envío vigente del puente. Verifica la migración y ejecuta el script en el servidor local.';
+        }
+    }
     elseif (($_POST['accion'] ?? '') === 'probar_conexion_sqlserver') {
         $sqlHostTest = trim((string) env('DB2_HOST', ''));
         $sqlPortTest = (int) env('DB2_PORT', '1433');
@@ -148,7 +160,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             if (!in_array($modoVistaPrevia, ['full', 'insert_only'], true)) {
                 throw new InvalidArgumentException('Modo de vista previa no válido.');
             }
-            $vistaPreviaUsuarios = previsualizarUsuariosSqlServer($conexion, $modoVistaPrevia);
+            $envioSql = $usarPuenteSql ? leerPuenteSqlServer($conexion) : null;
+            $vistaPreviaUsuarios = previsualizarUsuariosSqlServer($conexion, $modoVistaPrevia, $envioSql['filas'] ?? null);
+            $_SESSION['sqlserver_users_sync_preview_version'] = $envioSql['version'] ?? 'directa';
             $_SESSION['sqlserver_users_sync_preview_token'] = bin2hex(random_bytes(32));
             $_SESSION['sqlserver_users_sync_preview_mode'] = $modoVistaPrevia;
         } catch (Throwable $e) {
@@ -167,9 +181,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } else {
             unset($_SESSION['sqlserver_users_sync_preview_token']);
             unset($_SESSION['sqlserver_users_sync_preview_mode']);
+            $versionVista = $_SESSION['sqlserver_users_sync_preview_version'] ?? null;
+            unset($_SESSION['sqlserver_users_sync_preview_version']);
             try {
-                $stats = sincronizarUsuariosSqlServer($conexion, $modoVistaPrevia);
-                if ($modoVistaPrevia === 'insert_only') {
+                $envioSql = $usarPuenteSql ? leerPuenteSqlServer($conexion) : null;
+                if (($envioSql['version'] ?? 'directa') !== $versionVista) {
+                    throw new DomainException('La fuente cambió desde la vista previa. Genera una nueva antes de sincronizar.');
+                }
+                $stats = sincronizarUsuariosSqlServer($conexion, $modoVistaPrevia, $envioSql['filas'] ?? null);
+                if ($usarPuenteSql) {
+                    $mensaje = sprintf('Sincronización completada. Agregados: %d; actualizados: %d. Asigna una contraseña a las cuentas nuevas desde Usuarios.',
+                        $stats['insertados'], $stats['actualizados']);
+                } elseif ($modoVistaPrevia === 'insert_only') {
                     $mensaje = sprintf(
                         'Importación de nuevos usuarios activos completada. Agregados: %d; existentes omitidos: %d; inactivos omitidos: %d; sin contraseña utilizable: %d.',
                         $stats['insertados'],
@@ -186,6 +209,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                         $stats['sin_contrasena']
                     );
                 }
+            } catch (DomainException $e) {
+                $error = $e->getMessage();
             } catch (Throwable $e) {
                 error_log('Sincronización manual de usuarios SQL Server fallida (' . get_class($e) . ').');
                 $error = 'No se completó la sincronización. Revisa la conexión y los registros PHP.';
@@ -205,6 +230,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             if ($tipo === 'email' && $valor !== '' && !filter_var($valor, FILTER_VALIDATE_EMAIL)) { $ok = false; $error = 'El correo destinatario no tiene un formato válido.'; break; }
             if ($tipo === 'url' && !filter_var($valor, FILTER_VALIDATE_URL)) { $ok = false; $error = 'La URL base debe ser válida e incluir https://'; break; }
             if ($clave === 'INTRANET_TICKET_API_SECRET' && strlen($valor) < 32) { $ok = false; $error = 'El secreto de intranet debe tener al menos 32 caracteres.'; break; }
+            if ($clave === 'SQLSERVER_BRIDGE_SECRET' && strlen($valor) < 32) { $ok = false; $error = 'El secreto del puente SQL Server debe tener al menos 32 caracteres.'; break; }
             if (!guardarConfiguracionIntegracion($clave, $valor, $secreto, (string) ($_SESSION['usuario'] ?? 'superadmin'))) { $ok = false; $error = 'No se pudo guardar. Verifica que la migración de base de datos esté aplicada.'; break; }
         }
         if ($ok) { $mensaje = 'Configuración guardada.'; }
@@ -251,13 +277,13 @@ include ROOT_PATH . 'admin/menu.php';
       </div>
       <div class="tab-pane fade <?= $pestanaActiva === 'usuarios' ? 'show active' : '' ?>" id="usuarios-pane" role="tabpanel" aria-labelledby="usuarios-tab" tabindex="0">
   <?php
-    $sqlsrvDisponible = extension_loaded('odbc') && in_array('odbc', PDO::getAvailableDrivers(), true);
-    $sqlsrvConfigurado = trim((string) env('DB2_HOST', '')) !== ''
+    $sqlsrvDisponible = $usarPuenteSql || (extension_loaded('odbc') && in_array('odbc', PDO::getAvailableDrivers(), true));
+    $sqlsrvConfigurado = $usarPuenteSql || (trim((string) env('DB2_HOST', '')) !== ''
         && trim((string) env('DB2_NAME', '')) !== ''
-        && trim((string) env('DB2_USER', '')) !== '';
+        && trim((string) env('DB2_USER', '')) !== '');
   ?>
   <section class="card mb-4"><div class="card-body">
-    <div class="integration-section-heading"><span class="integration-section-icon"><i class="fa-solid fa-database"></i></span><div><h2 class="h5 mb-1">Sincronización de usuarios de SQL Server</h2><p class="text-muted mb-0">Revisa los cambios antes de aplicarlos. La conexión usa el DSN ODBC <code>mssql_odbc</code>.</p></div></div>
+    <div class="integration-section-heading"><span class="integration-section-icon"><i class="fa-solid fa-database"></i></span><div><h2 class="h5 mb-1">Sincronización de usuarios de SQL Server</h2><p class="text-muted mb-0">Revisa los cambios antes de aplicarlos. <?= $usarPuenteSql ? 'La fuente es el último envío del puente HTTPS.' : 'La conexión directa usa el DSN ODBC mssql_odbc.' ?></p></div></div>
     <?php if (!$sqlsrvDisponible): ?><div class="alert alert-warning mb-3">Habilita las extensiones PHP <code>odbc</code> y <code>pdo_odbc</code> en el panel del hosting.</div><?php endif; ?>
     <?php if (!$sqlsrvConfigurado): ?><div class="alert alert-warning mb-3">Falta completar DB2_HOST, DB2_NAME y DB2_USER en el archivo .env.</div><?php endif; ?>
     <div class="integration-connection-tools">
@@ -298,10 +324,11 @@ include ROOT_PATH . 'admin/menu.php';
           <span class="badge text-bg-secondary">Ya existen; se omiten: <?= (int) $resumenSync['omitir_existentes'] ?></span>
         <?php endif; ?>
         <span class="badge text-bg-dark">Nuevos inactivos; se omiten: <?= (int) $resumenSync['omitir_inactivos'] ?></span>
-        <span class="badge text-bg-warning">Sin contraseña; se omiten: <?= (int) $resumenSync['omitir_sin_contrasena'] ?></span>
+        <?php if (!$usarPuenteSql): ?><span class="badge text-bg-warning">Sin contraseña; se omiten: <?= (int) $resumenSync['omitir_sin_contrasena'] ?></span><?php endif; ?>
       </div>
       <div class="alert alert-info py-2">
-        <?php if ($modoVistaPrevia === 'full'): ?>La vista previa no modifica MySQL. Al confirmar, actualiza datos y estado de cuentas existentes; solo agrega usuarios nuevos activos.<?php else: ?>La vista previa no modifica MySQL. Al confirmar, solo agrega usuarios activos que no existan en MySQL y omite todas las cuentas existentes.<?php endif; ?> Las contraseñas no se muestran y se guardan como hashes.
+        <?php if ($modoVistaPrevia === 'full'): ?>Al confirmar, se actualizan los datos y el estado de las cuentas elegibles y se agregan usuarios nuevos activos.<?php else: ?>Al confirmar, solo se agregan cuentas nuevas activas.<?php endif; ?>
+        <?php if ($usarPuenteSql): ?>El puente conserva las contraseñas existentes. Asigna una contraseña desde Usuarios a cada cuenta nueva para habilitar su inicio de sesión.<?php endif; ?>
       </div>
       <?php if ($filasSync): ?>
         <div class="table-responsive" style="max-height: 460px; overflow: auto;">

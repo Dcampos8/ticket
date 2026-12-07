@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS sqlserver_puente_usuarios (
+    id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+    enviado_en BIGINT UNSIGNED NOT NULL,
+    usuarios_json LONGTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

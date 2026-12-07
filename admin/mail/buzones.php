@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config.php';
 require_once ROOT_PATH . 'shared/permisos.php';
 require_once ROOT_PATH . 'shared/integration_settings.php';
 require_once ROOT_PATH . 'shared/hostinger_mail.php';
+require_once ROOT_PATH . 'shared/security.php';
 
 if (!esSuperAdmin()) {
     http_response_code(403);
@@ -19,8 +20,18 @@ $error = '';
 $buzones = [];
 $total = 0;
 $ultimaPagina = 1;
+$editar = is_string($_GET['editar'] ?? null) ? $_GET['editar'] : '';
+$guardado = ($_GET['guardado'] ?? '') === '1';
+$csrf = asegurarTokenCsrf();
+$usuarios = [];
+$asignaciones = [];
 
 try {
+    $guardar = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+    if ($guardar && ($exportar || !validarTokenCsrf())) {
+        http_response_code(403);
+        throw new RuntimeException('La sesión expiró. Recarga la página y vuelve a intentar.');
+    }
     if ($token === '') {
         throw new RuntimeException('Configura el token de Hostinger en Conexiones e integraciones.');
     }
@@ -30,6 +41,66 @@ try {
     $total = $respuesta['meta']['total'];
     $ultimaPagina = max(1, (int) ceil($total / $respuesta['meta']['perPage']));
 
+    require_once ROOT_PATH . 'backend/conexion.php';
+    try {
+        $catalogo = $conexion->query('SELECT id, usuario, nombre_completo FROM usuarios ORDER BY nombre_completo, usuario');
+        $registros = $conexion->query('SELECT buzon_id, usuarios_json FROM hostinger_buzones_responsables');
+        if (!$catalogo || !$registros) {
+            throw new RuntimeException();
+        }
+        foreach ($catalogo as $usuario) {
+            $usuarios[(int) $usuario['id']] = $usuario;
+        }
+        foreach ($registros as $registro) {
+            $asignaciones[$registro['buzon_id']] = json_decode($registro['usuarios_json'], true) ?? [];
+        }
+    } catch (RuntimeException $e) {
+        throw new RuntimeException('No se pudieron cargar las asignaciones internas. Verifica que la migración de buzones esté aplicada.');
+    }
+
+    if ($guardar) {
+        $buzonId = $_POST['buzon_id'] ?? '';
+        if (!is_string($buzonId) || $buzonId === '' || !in_array($buzonId, array_column($buzones, 'id'), true)) {
+            throw new RuntimeException('El buzón ya no está en esta página. Vuelve a buscarlo.');
+        }
+        $seleccion = $_POST['personas'] ?? [];
+        if (!is_array($seleccion)) {
+            throw new RuntimeException('La selección de personas es inválida.');
+        }
+        $ids = [];
+        foreach ($seleccion as $id) {
+            if (!is_string($id) || !ctype_digit($id) || !isset($usuarios[(int) $id])) {
+                throw new RuntimeException('Una persona seleccionada ya no está disponible.');
+            }
+            $ids[(int) $id] = (int) $id;
+        }
+        try {
+            $json = json_encode(array_values($ids));
+            $stmt = $conexion->prepare(
+                'INSERT INTO hostinger_buzones_responsables (buzon_id, usuarios_json) VALUES (?, ?)
+                 ON DUPLICATE KEY UPDATE usuarios_json = ?'
+            );
+            if (!$stmt || !$stmt->bind_param('sss', $buzonId, $json, $json) || !$stmt->execute()) {
+                throw new RuntimeException();
+            }
+        } catch (RuntimeException $e) {
+            throw new RuntimeException('No se pudo guardar la asignación. Vuelve a intentar.');
+        }
+        header('Location: ?' . http_build_query(['q' => $busqueda, 'pagina' => $pagina, 'guardado' => 1]), true, 303);
+        exit;
+    }
+
+    $personasDelBuzon = static function (string $id) use ($usuarios, $asignaciones): string {
+        $nombres = [];
+        foreach ($asignaciones[$id] ?? [] as $usuarioId) {
+            if (isset($usuarios[$usuarioId])) {
+                $usuario = $usuarios[$usuarioId];
+                $nombres[] = trim($usuario['nombre_completo'] ?? '') ?: $usuario['usuario'];
+            }
+        }
+        return $nombres ? implode(' / ', $nombres) : 'Sin asignar';
+    };
+
     if ($exportar) {
         $csv = fopen('php://temp', 'w+b');
         if ($csv === false) {
@@ -37,7 +108,7 @@ try {
         }
         try {
             fwrite($csv, "\xEF\xBB\xBF");
-            fputcsv($csv, ['Dirección', 'Estado'], ',', '"', '', "\r\n");
+            fputcsv($csv, ['Dirección', 'Estado', 'Personas asignadas'], ',', '"', '', "\r\n");
             for ($numero = 1; $numero <= $ultimaPagina; $numero++) {
                 if ($numero > 1) {
                     $respuesta = consultarBuzonesHostinger($token, $plan, $busqueda, $numero);
@@ -46,6 +117,7 @@ try {
                     fputcsv($csv, [
                         celdaCsvHostinger($buzon['address']),
                         celdaCsvHostinger($buzon['status']),
+                        celdaCsvHostinger($personasDelBuzon($buzon['id'])),
                     ], ',', '"', '', "\r\n");
                 }
             }
@@ -79,6 +151,8 @@ include ROOT_PATH . 'admin/menu.php';
     </div>
     <?php if ($error !== ''): ?>
         <div class="alert alert-warning" role="alert"><?= $escapar($error) ?></div>
+    <?php elseif ($guardado): ?>
+        <div class="alert alert-success" role="status">Asignación guardada.</div>
     <?php endif; ?>
 
     <form method="get" class="d-flex flex-wrap align-items-end gap-2 mb-3">
@@ -97,10 +171,37 @@ include ROOT_PATH . 'admin/menu.php';
     <?php elseif ($error === ''): ?>
         <div class="table-responsive">
             <table class="table table-hover align-middle">
-                <thead><tr><th scope="col">Dirección</th><th scope="col">Estado</th></tr></thead>
+                <thead><tr><th scope="col">Dirección</th><th scope="col">Estado</th><th scope="col">Personas asignadas</th></tr></thead>
                 <tbody>
                 <?php foreach ($buzones as $buzon): ?>
-                    <tr><td><?= $escapar($buzon['address']) ?></td><td><?= $escapar($buzon['status']) ?></td></tr>
+                    <tr>
+                        <td><?= $escapar($buzon['address']) ?></td>
+                        <td><?= $escapar($buzon['status']) ?></td>
+                        <td>
+                            <?= $escapar($personasDelBuzon($buzon['id'])) ?>
+                            <?php if ($editar === $buzon['id']): ?>
+                                <form method="post" action="<?= $url(['pagina' => $pagina, 'editar' => $editar]) ?>" class="mt-2">
+                                    <input type="hidden" name="csrf_token" value="<?= $escapar($csrf) ?>">
+                                    <input type="hidden" name="buzon_id" value="<?= $escapar($buzon['id']) ?>">
+                                    <fieldset class="mb-2">
+                                        <legend class="fs-6">Marca una o varias personas</legend>
+                                        <div class="overflow-auto" style="max-height: 14rem">
+                                            <?php foreach ($usuarios as $id => $usuario): ?>
+                                                <label class="form-check">
+                                                    <input class="form-check-input" type="checkbox" name="personas[]" value="<?= $id ?>" <?= in_array($id, $asignaciones[$editar] ?? [], true) ? 'checked' : '' ?>>
+                                                    <span class="form-check-label"><?= $escapar(trim($usuario['nombre_completo'] ?? '') ?: $usuario['usuario']) ?> (<?= $escapar($usuario['usuario']) ?>)</span>
+                                                </label>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </fieldset>
+                                    <button class="btn btn-sm btn-primary" type="submit">Guardar</button>
+                                    <a class="btn btn-sm btn-outline-secondary" href="<?= $url(['pagina' => $pagina]) ?>">Cancelar</a>
+                                </form>
+                            <?php else: ?>
+                                <a class="btn btn-sm btn-outline-secondary ms-2" href="<?= $url(['pagina' => $pagina, 'editar' => $buzon['id']]) ?>">Editar asignación</a>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
                 <?php endforeach; ?>
                 </tbody>
             </table>

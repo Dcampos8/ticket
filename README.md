@@ -55,6 +55,15 @@ Port = 1278
 
 Ajusta host y puerto a los valores reales. En `.env`, configura `DB2_HOST`, `DB2_PORT` y `DB2_NAME` con los mismos valores para la prueba TCP, además de `DB2_USER` y `DB2_PASS`. El código conecta con `PDO('odbc:mssql_odbc', ...)`. Usa credenciales SQL con solo permiso de lectura sobre `dbo.Usuarios`.
 
+### Puente HTTPS para tickets en Hostinger Cloud
+
+1. Aplica `sql/migrations/20261207_sqlserver_puente.sql` en la base MySQL de tickets. La sincronización también requiere la migración de usuarios del 24 de noviembre.
+2. En **Conexiones e integraciones → Servicios → Puente SQL Server**, guarda un secreto aleatorio de al menos 32 caracteres. También puede configurarse como `SQLSERVER_BRIDGE_SECRET` en el entorno de Hostinger.
+3. Copia `scripts/enviar-usuarios-sqlserver.ps1` al servidor Windows `192.168.10.39`. Configura el mismo `SQLSERVER_BRIDGE_SECRET` y `SQLSERVER_BRIDGE_CONNECTION_STRING` en el entorno de la cuenta que ejecutará el script. La cadena debe apuntar a `192.168.10.38,65424` y a la base que contiene `dbo.Usuarios`. Usa una cuenta SQL de solo lectura o autenticación integrada cuando esté disponible. Configura el nombre del servidor y la confianza del certificado según la configuración TLS de SQL Server.
+4. Ejecuta el script en ese equipo. En **Conexiones e integraciones → SQL Server**, pulsa **Probar conexión**, genera una vista previa y confirma. Cada envío reemplaza al anterior y vence a las 24 horas. Si llegan datos nuevos entre la vista previa y la confirmación, genera otra vista previa.
+
+El script envía únicamente usuario, nombre, correo y estado mediante HTTPS. Las contraseñas existentes se conservan y las cuentas administrativas se omiten. Después de agregar una cuenta nueva, asígnale una contraseña desde **Usuarios** para que pueda iniciar sesión.
+
 La sincronización manual es solo para superadministradores.
 
 La migración `sql/migrations/20261109_usuarios_fecha_creacion.sql` agrega una fecha de creación para las cuentas nuevas y la lista de usuarios. Los registros anteriores quedan sin fecha porque la tabla no conserva el dato histórico.
