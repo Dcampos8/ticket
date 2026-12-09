@@ -1,5 +1,8 @@
 <?php
 
+const HOSTINGER_DOMINIO_BUZONES = 'transportesvaladez.com';
+const HOSTINGER_UMBRAL_ESPACIO = 70;
+
 function consultarCorreoHostinger(string $token, string $ruta, array $parametros): array
 {
     if (!function_exists('curl_init')) {
@@ -64,4 +67,33 @@ function celdaCsvHostinger(string $valor): string
 {
     // Los programas de hojas de cálculo pueden evaluar fórmulas al abrir un CSV.
     return preg_match('/^(?:[\t\r\n]|\s*[=+@-])/u', $valor) ? "'" . $valor : $valor;
+}
+
+function espacioBuzonHostinger(array $buzon): ?array
+{
+    $uso = $buzon['usage']['storageUsed'] ?? null;
+    $cuota = $buzon['usage']['storageQuota'] ?? null;
+    if (!is_int($uso) || $uso < 0 || !is_int($cuota) || $cuota <= 0
+        || empty($buzon['usage']['syncedAt'])) {
+        return null;
+    }
+
+    return ['uso' => $uso, 'cuota' => $cuota, 'porcentaje' => $uso * 100 / $cuota];
+}
+
+function describirEspacioBuzonHostinger(array $espacio): string
+{
+    $formato = static function (int $kb): string {
+        if ($kb >= 1024 ** 2) {
+            return number_format($kb / (1024 ** 2), 2) . ' GB';
+        }
+        if ($kb >= 1024) {
+            return number_format($kb / 1024, 2) . ' MB';
+        }
+        return number_format($kb) . ' KB';
+    };
+
+    $porcentaje = floor($espacio['porcentaje'] * 10) / 10;
+    return $formato($espacio['uso']) . ' de ' . $formato($espacio['cuota'])
+        . ' (' . number_format($porcentaje, 1) . ' %)';
 }

@@ -38,6 +38,22 @@ En Windows, crea una tarea diaria en el Programador de tareas con `php.exe` como
 4. Configura la base de datos del sistema. Los respaldos completos con datos reales no se versionan; guarda únicamente migraciones incrementales revisadas en `sql/migrations/`.
 5. Asegura que `uploads/` exista, sea escribible por PHP y no permita ejecutar scripts subidos.
 
+### Alertas de espacio de buzones
+
+El listado y el CSV muestran el espacio usado, la capacidad y el porcentaje según la última sincronización de Hostinger.
+
+1. Aplica `sql/migrations/20261208_hostinger_buzones_alertas.sql`.
+2. En **Conexiones e integraciones → Servicios → Buzones de Hostinger**, guarda el token del bot de alertas y el ID del chat. En un chat privado, inicia la conversación con el bot. En un grupo o canal, agrega el bot y dale permiso para enviar mensajes. Los campos `BUZONES_TELEGRAM_BOT_TOKEN` y `BUZONES_TELEGRAM_CHAT_ID` también se pueden definir en `.env`.
+3. Programa `admin/mail/alertar_espacio_buzones.php` con el PHP CLI del servidor. Por ejemplo, para revisar cada 15 minutos en Linux, ajusta las rutas de esta entrada de cron.
+
+```cron
+*/15 * * * * /usr/bin/php /ruta/ticket/admin/mail/alertar_espacio_buzones.php
+```
+
+En Windows, usa el Programador de tareas con `php.exe` y la ruta del script como argumento.
+
+La primera revisión avisa por cada buzón que ya esté al 70 % o más. Se vuelve a enviar un aviso si el buzón baja del 70 % y luego alcanza el umbral de nuevo. La detección depende de cuándo Hostinger sincroniza los datos de uso.
+
 ### Sincronización de usuarios desde SQL Server
 
 La sincronización de usuarios es exclusivamente manual desde **Conexiones e integraciones**; no hay tarea automática. Permite revisar una vista previa y confirmar dos modos. La vista previa muestra usuario, nombre, correo, estado y acción, pero nunca la contraseña. El modo completo actualiza datos y estado de cuentas existentes y agrega solo usuarios nuevos activos. El modo de nuevos agrega únicamente usuarios activos que no existen en MySQL y omite los existentes. Conserva rol, área y permisos que administra la aplicación. Los usuarios existentes con `status = 'B'` quedan inactivos; los nuevos con `status = 'B'` no se importan. `status = 'A'` queda activo. Una contraseña vacía no se copia ni reemplaza un hash existente.

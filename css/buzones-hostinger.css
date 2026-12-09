@@ -72,7 +72,7 @@
 
 .buzones-row {
     display: grid;
-    grid-template-columns: minmax(0, 1.35fr) auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1.35fr) auto minmax(9rem, .8fr) minmax(0, 1fr) auto;
     align-items: center;
     gap: .75rem 1.15rem;
     padding: 1rem 1.25rem;
@@ -83,6 +83,9 @@
 .buzones-address { display: flex; align-items: center; gap: .75rem; overflow-wrap: anywhere; }
 .buzones-people { overflow-wrap: anywhere; }
 .buzones-people small, .buzones-person small { display: block; color: #556176; }
+.buzones-storage small { display: block; color: #556176; }
+.buzones-storage meter { display: block; width: min(100%, 10rem); height: .65rem; }
+.buzones-storage.is-warning span { color: #a61b2b; font-weight: 700; }
 
 .buzones-status {
     justify-self: start;

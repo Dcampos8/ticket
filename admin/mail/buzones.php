@@ -11,7 +11,7 @@ if (!esSuperAdmin()) {
 }
 
 header('Cache-Control: private, no-store');
-$dominio = 'transportesvaladez.com';
+$dominio = HOSTINGER_DOMINIO_BUZONES;
 $busqueda = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 $exportar = ($_GET['exportar'] ?? '') === 'csv';
 $pagina = $exportar ? 1 : (filter_input(INPUT_GET, 'pagina', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1);
@@ -108,16 +108,18 @@ try {
         }
         try {
             fwrite($csv, "\xEF\xBB\xBF");
-            fputcsv($csv, ['Dirección', 'Estado', 'Personas asignadas'], ',', '"', '', "\r\n");
+            fputcsv($csv, ['Dirección', 'Estado', 'Personas asignadas', 'Espacio utilizado'], ',', '"', '', "\r\n");
             for ($numero = 1; $numero <= $ultimaPagina; $numero++) {
                 if ($numero > 1) {
                     $respuesta = consultarBuzonesHostinger($token, $plan, $busqueda, $numero);
                 }
                 foreach ($respuesta['data'] as $buzon) {
+                    $espacio = espacioBuzonHostinger($buzon);
                     fputcsv($csv, [
                         celdaCsvHostinger($buzon['address']),
                         celdaCsvHostinger($buzon['status']),
                         celdaCsvHostinger($personasDelBuzon($buzon['id'])),
+                        $espacio === null ? 'Sin datos' : describirEspacioBuzonHostinger($espacio),
                     ], ',', '"', '', "\r\n");
                 }
             }
@@ -180,6 +182,8 @@ include ROOT_PATH . 'admin/menu.php';
     <?php elseif ($error === ''): ?>
         <ul class="buzones-list">
                 <?php foreach ($buzones as $buzon):
+                    $espacio = espacioBuzonHostinger($buzon);
+                    $enAlerta = $espacio !== null && $espacio['porcentaje'] >= HOSTINGER_UMBRAL_ESPACIO;
                     $estado = strtolower($buzon['status']);
                     $etiquetaEstado = match ($estado) {
                         'active' => 'Activo', 'inactive' => 'Inactivo', 'suspended' => 'Suspendido',
@@ -192,6 +196,15 @@ include ROOT_PATH . 'admin/menu.php';
                             <strong><?= $escapar($buzon['address']) ?></strong>
                         </div>
                         <span class="buzones-status <?= $estado === 'active' ? 'is-active' : '' ?>"><?= $escapar($etiquetaEstado) ?></span>
+                        <div class="buzones-storage <?= $enAlerta ? 'is-warning' : '' ?>">
+                            <small>Espacio utilizado</small>
+                            <?php if ($espacio === null): ?>
+                                <span>Sin datos</span>
+                            <?php else: ?>
+                                <span><?= $escapar(describirEspacioBuzonHostinger($espacio)) ?></span>
+                                <meter min="0" max="100" value="<?= min(100, $espacio['porcentaje']) ?>" aria-label="Porcentaje de espacio utilizado"></meter>
+                            <?php endif; ?>
+                        </div>
                         <div class="buzones-people">
                             <small>Personas asignadas</small>
                             <span><?= $escapar($personasDelBuzon($buzon['id'])) ?></span>
