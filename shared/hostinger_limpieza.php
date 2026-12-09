@@ -84,6 +84,11 @@ function consultarAgenticMail(string $token, string $ruta, array $query = [], ?a
     }
     $contenido = curl_exec($curl);
     $estado = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    if ($contenido === false) {
+        throw new RuntimeException(curl_errno($curl) === CURLE_OPERATION_TIMEDOUT
+            ? 'La consulta a Hostinger agotó el tiempo de espera.'
+            : 'No se pudo establecer una conexión con Hostinger.');
+    }
     if ($estado === 204 && $contenido !== false) {
         return [];
     }
@@ -95,7 +100,9 @@ function consultarAgenticMail(string $token, string $ruta, array $query = [], ?a
     }
     $respuesta = is_string($contenido) ? json_decode($contenido, true) : null;
     if ($estado !== 200 || !is_array($respuesta['data'] ?? null)) {
-        throw new RuntimeException('Hostinger no confirmó la operación. Vuelve a consultar el buzón.');
+        throw new RuntimeException($estado === 200
+            ? 'Hostinger devolvió una respuesta con un formato inesperado.'
+            : "Hostinger devolvió HTTP {$estado}.");
     }
     return $respuesta;
 }
@@ -134,22 +141,30 @@ function recorrerPaginasAgenticMail(string $token, string $ruta, ?array $datos =
     } while ($pagina <= $ultima);
 }
 
-function planLimpiezaBuzon(string $token, string $base, string $corte): array
+function planLimpiezaBuzon(string $token, string $base, string $corte, ?array &$carpetasConError = null): array
 {
     $plan = [];
     foreach (recorrerPaginasAgenticMail($token, $base . '/folders') as $carpeta) {
         $ruta = $carpeta['path'] ?? null;
-        if (!is_string($ruta) || $ruta === '') {
+        if (!is_string($ruta) || $ruta === '' || $ruta === '.' || $ruta === '..') {
             throw new RuntimeException('Hostinger devolvió una carpeta sin ruta.');
         }
-        $mensajes = $base . '/folders/' . str_replace('.', '%2E', rawurlencode($ruta)) . '/messages';
+        $mensajes = $base . '/folders/' . rawurlencode($ruta) . '/messages';
         $uids = [];
-        foreach (recorrerPaginasAgenticMail($token, $mensajes . '/search', ['before' => $corte], ['sort' => 'uid']) as $correo) {
-            $uid = $correo['uid'] ?? null;
-            if (!is_int($uid) || $uid < 1) {
-                throw new RuntimeException('Hostinger devolvió un mensaje sin un identificador válido.');
+        try {
+            foreach (recorrerPaginasAgenticMail($token, $mensajes . '/search', ['before' => $corte], ['sort' => 'uid']) as $correo) {
+                $uid = $correo['uid'] ?? null;
+                if (!is_int($uid) || $uid < 1) {
+                    throw new RuntimeException('Hostinger devolvió un mensaje sin un identificador válido.');
+                }
+                $uids[$uid] = hash('sha256', serialize([$correo['messageId'] ?? null, $correo['date'] ?? null, $correo['size'] ?? null]));
             }
-            $uids[$uid] = hash('sha256', serialize([$correo['messageId'] ?? null, $correo['date'] ?? null, $correo['size'] ?? null]));
+        } catch (RuntimeException $e) {
+            if ($carpetasConError === null) {
+                throw new RuntimeException("No se pudo consultar la carpeta {$ruta}. " . $e->getMessage(), 0, $e);
+            }
+            $carpetasConError[$ruta] = $e->getMessage();
+            continue;
         }
         ksort($uids, SORT_NUMERIC);
         $plan[$ruta] = ['mensajes' => $mensajes, 'uids' => $uids];

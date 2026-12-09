@@ -18,6 +18,7 @@ $id = is_string($_GET['id'] ?? null) ? $_GET['id'] : '';
 $error = '';
 $direccion = '';
 $plan = [];
+$carpetasConError = [];
 $total = 0;
 $eliminados = 0;
 $espacioFinal = null;
@@ -55,7 +56,12 @@ try {
     }
 
     $rutaBuzon = 'mailboxes/' . $id;
-    $plan = planLimpiezaBuzon($token, $rutaBuzon, $corte->format('Y-m-d'));
+    if (!$confirmar) {
+        unset($_SESSION['limpieza_buzon']);
+    }
+    $plan = $confirmar
+        ? planLimpiezaBuzon($token, $rutaBuzon, $corte->format('Y-m-d'))
+        : planLimpiezaBuzon($token, $rutaBuzon, $corte->format('Y-m-d'), $carpetasConError);
     foreach ($plan as $carpeta) {
         $total += count($carpeta['uids']);
     }
@@ -72,7 +78,7 @@ try {
         } catch (RuntimeException $e) {
             // La consulta de cuota es independiente del resultado del borrado.
         }
-    } elseif ($total > 0) {
+    } elseif ($total > 0 && $carpetasConError === []) {
         $nonce = bin2hex(random_bytes(32));
         $_SESSION['limpieza_buzon'] = [
             'id' => $id, 'nonce' => $nonce, 'corte' => $corte, 'huella' => $huella, 'vence' => time() + 900,
@@ -110,7 +116,7 @@ include ROOT_PATH . 'admin/menu.php';
                 Se confirmó la eliminación de <?= $eliminados ?> mensajes antes del error. Abre una nueva vista previa para revisar qué queda.
             <?php endif; ?>
         </div>
-        <?php if ($confirmar): ?><a class="btn btn-outline-secondary" href="?id=<?= $escapar(rawurlencode($id)) ?>">Nueva vista previa</a><?php endif; ?>
+        <?php if ($direccion !== ''): ?><a class="btn btn-outline-secondary" href="?id=<?= $escapar(rawurlencode($id)) ?>">Reintentar vista previa</a><?php endif; ?>
     <?php elseif ($confirmar): ?>
         <div class="alert alert-success" role="status">
             <p class="mb-1">Se eliminaron <?= $eliminados ?> mensajes.</p>
@@ -124,9 +130,12 @@ include ROOT_PATH . 'admin/menu.php';
         <section class="buzones-panel p-3 p-md-4">
             <h2 class="h5">Vista previa de todas las carpetas</h2>
             <p>Se conservarán los mensajes desde el <?= $escapar($corte->format('d/m/Y')) ?>, incluidos hoy y los dos días anteriores.</p>
-            <?php if ($total === 0): ?>
-                <p class="mb-0">No hay mensajes anteriores a esa fecha.</p>
-            <?php else: ?>
+            <?php if ($carpetasConError !== []): ?>
+                <div class="alert alert-warning" role="alert">
+                    El resumen está incompleto. Vuelve a consultar el buzón para poder confirmar la eliminación.
+                </div>
+            <?php endif; ?>
+            <?php if ($plan !== [] || $carpetasConError !== []): ?>
                 <div class="table-responsive">
                     <table class="table">
                         <thead><tr><th scope="col">Carpeta</th><th scope="col" class="text-end">Mensajes a eliminar</th></tr></thead>
@@ -134,10 +143,19 @@ include ROOT_PATH . 'admin/menu.php';
                         <?php foreach ($plan as $nombre => $carpeta): ?>
                             <tr><td><?= $escapar($nombre) ?></td><td class="text-end"><?= count($carpeta['uids']) ?></td></tr>
                         <?php endforeach; ?>
+                        <?php foreach ($carpetasConError as $nombre => $detalle): ?>
+                            <tr><td><?= $escapar($nombre) ?></td><td class="text-end text-danger"><?= $escapar($detalle) ?></td></tr>
+                        <?php endforeach; ?>
                         </tbody>
-                        <tfoot><tr><th scope="row">Total</th><td class="text-end fw-bold"><?= $total ?></td></tr></tfoot>
+                        <tfoot><tr><th scope="row"><?= $carpetasConError === [] ? 'Total' : 'Total de carpetas consultadas' ?></th><td class="text-end fw-bold"><?= $total ?></td></tr></tfoot>
                     </table>
                 </div>
+            <?php endif; ?>
+            <?php if ($carpetasConError !== []): ?>
+                <a class="btn btn-outline-secondary" href="?id=<?= $escapar(rawurlencode($id)) ?>">Reintentar vista previa</a>
+            <?php elseif ($total === 0): ?>
+                <p class="mb-0">No hay mensajes anteriores a esa fecha.</p>
+            <?php else: ?>
                 <p class="text-danger">La eliminación es permanente, incluso en Enviados, Papelera y Spam.</p>
                 <form method="post">
                     <input type="hidden" name="csrf_token" value="<?= $escapar($csrf) ?>">
