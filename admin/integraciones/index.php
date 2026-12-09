@@ -22,6 +22,7 @@ $pestanaActiva = in_array((string) ($_GET['tab'] ?? ''), $pestanasValidas, true)
 $campos = [
     'SQLSERVER_BRIDGE_SECRET' => ['Puente SQL Server', 'Secreto del puente HTTPS (mínimo 32 caracteres)', true, 'password'],
     'HOSTINGER_API_TOKEN' => ['Buzones de Hostinger', 'Token de la API de Hostinger', true, 'password'],
+    'HOSTINGER_AGENTIC_MAIL_TOKEN' => ['Buzones de Hostinger', 'Token de Agentic Mail para limpieza manual', true, 'password'],
     'BUZONES_TELEGRAM_BOT_TOKEN' => ['Buzones de Hostinger', 'Token del bot de alertas de espacio', true, 'password'],
     'BUZONES_TELEGRAM_CHAT_ID' => ['Buzones de Hostinger', 'ID del chat de alertas de espacio', false, 'text'],
     'BUZONES_ALERTA_UMBRAL_PCT' => ['Buzones de Hostinger', 'Primera alerta al llegar a (%)', false, 'number'],

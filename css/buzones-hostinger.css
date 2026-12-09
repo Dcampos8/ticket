@@ -86,6 +86,7 @@
 .buzones-storage small { display: block; color: #556176; }
 .buzones-storage meter { display: block; width: min(100%, 10rem); height: .65rem; }
 .buzones-storage.is-warning span { color: #a61b2b; font-weight: 700; }
+.buzones-action { display: flex; flex-wrap: wrap; gap: .4rem; }
 
 .buzones-status {
     justify-self: start;

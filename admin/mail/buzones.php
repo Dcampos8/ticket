@@ -211,6 +211,7 @@ include ROOT_PATH . 'admin/menu.php';
                             <span><?= $escapar($personasDelBuzon($buzon['id'])) ?></span>
                         </div>
                         <div class="buzones-action">
+                            <a class="btn btn-sm btn-outline-danger" href="<?= $escapar('limpieza_buzon.php?' . http_build_query(['id' => $buzon['id']])) ?>">Limpiar espacio</a>
                             <?php if ($editar !== $buzon['id']): ?>
                                 <a class="btn btn-sm btn-outline-secondary" href="<?= $url(['pagina' => $pagina, 'editar' => $buzon['id']]) ?>#editar-asignacion"><i class="fas fa-user-edit me-1" aria-hidden="true"></i>Editar asignación</a>
                             <?php endif; ?>

@@ -56,6 +56,12 @@ En **Buzones de Hostinger** puedes elegir el porcentaje de la primera alerta y e
 
 Si una revisión detecta que el buzón cruzó varios niveles, envía un solo aviso con el nivel más alto alcanzado. Al bajar del primer umbral, se reinicia la secuencia para ese buzón. Las alertas registradas antes de esta actualización se conservan como avisos del 70 %. La detección depende de cuándo Hostinger sincroniza los datos de uso.
 
+### Limpieza manual de buzones
+
+Genera un token en **Hostinger → Agentic Mail → API** con acceso a los buzones que quieres poder limpiar. Guárdalo en **Conexiones e integraciones → Servicios → Buzones de Hostinger** o en `.env` como `HOSTINGER_AGENTIC_MAIL_TOKEN`.
+
+En **Buzones**, pulsa **Limpiar espacio** en el correo elegido. El sistema muestra el total de mensajes anteriores a hoy y los dos días previos, por carpeta. Al confirmar, se eliminan permanentemente los mensajes de la vista previa en todas las carpetas del buzón. Si hubo cambios en los mensajes a eliminar, se solicita una nueva vista previa.
+
 ### Sincronización de usuarios desde SQL Server
 
 La sincronización de usuarios es exclusivamente manual desde **Conexiones e integraciones**; no hay tarea automática. Permite revisar una vista previa y confirmar dos modos. La vista previa muestra usuario, nombre, correo, estado y acción, pero nunca la contraseña. El modo completo actualiza datos y estado de cuentas existentes y agrega solo usuarios nuevos activos. El modo de nuevos agrega únicamente usuarios activos que no existen en MySQL y omite los existentes. Conserva rol, área y permisos que administra la aplicación. Los usuarios existentes con `status = 'B'` quedan inactivos; los nuevos con `status = 'B'` no se importan. `status = 'A'` queda activo. Una contraseña vacía no se copia ni reemplaza un hash existente.
