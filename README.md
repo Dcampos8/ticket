@@ -62,6 +62,18 @@ Genera un token en **Hostinger → Agentic Mail → API** con acceso a los buzon
 
 En **Buzones**, pulsa **Limpiar espacio** en el correo elegido. El sistema muestra el total de mensajes anteriores a hoy y los dos días previos, por carpeta. Al confirmar, se eliminan permanentemente los mensajes de la vista previa en todas las carpetas del buzón. Si hubo cambios en los mensajes a eliminar, se solicita una nueva vista previa.
 
+### Limpieza automática de buzones
+
+La limpieza automática empieza desactivada en todos los buzones. Aplica `sql/migrations/20261208_hostinger_limpieza_automatica.sql` y programa una sola tarea del servidor para ejecutar `admin/mail/ejecutar_limpieza_automatica.php` con PHP CLI. Ejemplo de revisión cada 15 minutos en Linux, ajustando las rutas.
+
+```cron
+*/15 * * * * /usr/bin/php /ruta/ticket/admin/mail/ejecutar_limpieza_automatica.php
+```
+
+En **Buzones → Limpiar espacio → Limpieza automática**, elige el buzón, guarda su regla y activa el interruptor cuando quieras comenzar. Por intervalo, la primera revisión de limpieza vence al transcurrir las horas elegidas desde la activación. Por ocupación, se consulta la cuota de Hostinger y se limpia al alcanzar el porcentaje elegido. Si el buzón sigue sobre ese porcentaje, se vuelve a intentar después de 24 horas. Una revisión que detecta una caída por debajo del porcentaje habilita una nueva limpieza al volver a alcanzarlo.
+
+Las dos modalidades eliminan permanentemente solo los mensajes de fechas anteriores a hoy y los dos días previos en todas las carpetas. El corte se calcula en hora de Ciudad de México. Desactiva el interruptor del buzón para detener sus próximas ejecuciones.
+
 ### Sincronización de usuarios desde SQL Server
 
 La sincronización de usuarios es exclusivamente manual desde **Conexiones e integraciones**; no hay tarea automática. Permite revisar una vista previa y confirmar dos modos. La vista previa muestra usuario, nombre, correo, estado y acción, pero nunca la contraseña. El modo completo actualiza datos y estado de cuentas existentes y agrega solo usuarios nuevos activos. El modo de nuevos agrega únicamente usuarios activos que no existen en MySQL y omite los existentes. Conserva rol, área y permisos que administra la aplicación. Los usuarios existentes con `status = 'B'` quedan inactivos; los nuevos con `status = 'B'` no se importan. `status = 'A'` queda activo. Una contraseña vacía no se copia ni reemplaza un hash existente.

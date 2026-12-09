@@ -124,7 +124,7 @@ function espacioBuzonHostinger(array $buzon): ?array
 
 function describirEspacioBuzonHostinger(array $espacio): string
 {
-    $formato = static function (int $kb): string {
+    $formato = static function (float $kb): string {
         if ($kb >= 1024 ** 2) {
             return number_format($kb / (1024 ** 2), 2) . ' GB';
         }

@@ -1,5 +1,66 @@
 <?php
 
+function buzonesAgenticDelDominio(string $token, string $dominio): array
+{
+    if ($token === '') {
+        throw new RuntimeException('Configura el token de Agentic Mail en Conexiones e integraciones.');
+    }
+    $cuenta = consultarAgenticMail($token, 'me');
+    $buzones = [];
+    foreach ($cuenta['data']['mailboxes'] ?? [] as $buzon) {
+        $id = $buzon['resourceId'] ?? null;
+        $direccion = $buzon['address'] ?? null;
+        if (is_string($id) && preg_match('/^[A-Za-z0-9]{1,191}$/D', $id)
+            && is_string($direccion) && str_ends_with(strtolower($direccion), '@' . $dominio)) {
+            $buzones[$id] = $direccion;
+        }
+    }
+    return $buzones;
+}
+
+function fechaCorteLimpiezaBuzon(): DateTimeImmutable
+{
+    return new DateTimeImmutable('today -2 days', new DateTimeZone('America/Mexico_City'));
+}
+
+function bloquearLimpiezaBuzon(mysqli $conexion, string $id, bool $adquirir): bool
+{
+    $nombre = 'ticket_buzon_' . substr(hash('sha256', $id), 0, 48);
+    $stmt = $conexion->prepare($adquirir ? 'SELECT GET_LOCK(?, 0)' : 'SELECT RELEASE_LOCK(?)');
+    $stmt->execute([$nombre]);
+    return (int) ($stmt->get_result()->fetch_row()[0] ?? 0) === 1;
+}
+
+function eliminarPlanLimpiezaBuzon(string $token, array $plan, int &$eliminados): void
+{
+    foreach ($plan as $carpeta) {
+        foreach (array_chunk(array_keys($carpeta['uids']), 100) as $lote) {
+            consultarAgenticMail($token, $carpeta['mensajes'] . '/delete', [], ['uids' => $lote]);
+            $eliminados += count($lote);
+        }
+    }
+}
+
+function configuracionLimpiezaBuzon(mysqli $conexion, string $id): ?array
+{
+    $consulta = $conexion->prepare('SELECT * FROM hostinger_limpieza_automatica WHERE buzon_id = ?');
+    $consulta->execute([$id]);
+    return $consulta->get_result()->fetch_assoc();
+}
+
+function limpiezaAutomaticaPendiente(array $regla, int $ahora, ?float $ocupacion = null): bool
+{
+    if (!(int) $regla['activa']) {
+        return false;
+    }
+    $ultima = $regla['ultima_revision'];
+    if ($regla['modo'] === 'intervalo') {
+        return $ahora - (int) ($ultima ?? $regla['configurada_en']) >= (int) $regla['valor'] * 3600;
+    }
+    return $ocupacion !== null && $ocupacion >= (int) $regla['valor']
+        && ($ultima === null || $ahora - (int) $ultima >= 86400);
+}
+
 function consultarAgenticMail(string $token, string $ruta, array $query = [], ?array $datos = null): array
 {
     if (!function_exists('curl_init') || preg_match('/[\r\n]/', $token)) {
@@ -37,6 +98,26 @@ function consultarAgenticMail(string $token, string $ruta, array $query = [], ?a
         throw new RuntimeException('Hostinger no confirmó la operación. Vuelve a consultar el buzón.');
     }
     return $respuesta;
+}
+
+function espacioCuotaAgenticMail(array $datos): ?array
+{
+    if (($datos['supported'] ?? false) !== true) {
+        return null;
+    }
+    $uso = $datos['totalUsage'] ?? null;
+    $limite = $datos['totalLimit'] ?? null;
+    foreach ($datos['quotas'] ?? [] as $recurso) {
+        if (strtoupper($recurso['resourceName'] ?? '') === 'STORAGE') {
+            $uso = $recurso['usage'] ?? null;
+            $limite = $recurso['limit'] ?? null;
+            break;
+        }
+    }
+    if (!is_int($uso) || $uso < 0 || !is_int($limite) || $limite <= 0) {
+        return null;
+    }
+    return ['uso' => $uso / 1024, 'cuota' => $limite / 1024, 'porcentaje' => $uso * 100 / $limite];
 }
 
 function recorrerPaginasAgenticMail(string $token, string $ruta, ?array $datos = null, array $opciones = []): Generator

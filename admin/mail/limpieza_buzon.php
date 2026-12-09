@@ -20,9 +20,11 @@ $direccion = '';
 $plan = [];
 $total = 0;
 $eliminados = 0;
+$espacioFinal = null;
 $iniciado = false;
+$bloqueo = false;
 $nonce = '';
-$corte = new DateTimeImmutable('today -2 days', new DateTimeZone('America/Mexico_City'));
+$corte = fechaCorteLimpiezaBuzon();
 $escapar = static fn(string $valor): string => htmlspecialchars($valor, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
 try {
@@ -44,21 +46,16 @@ try {
     }
 
     $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_AGENTIC_MAIL_TOKEN'));
-    if ($token === '') {
-        throw new RuntimeException('Configura el token de Agentic Mail para limpieza manual en Conexiones e integraciones.');
-    }
-    $cuenta = consultarAgenticMail($token, 'me');
-    foreach ($cuenta['data']['mailboxes'] ?? [] as $buzon) {
-        if (($buzon['resourceId'] ?? null) === $id && is_string($buzon['address'] ?? null)) {
-            $direccion = $buzon['address'] ?? '';
-            break;
-        }
-    }
-    if (!str_ends_with(strtolower($direccion), '@' . HOSTINGER_DOMINIO_BUZONES)) {
+    $direccion = buzonesAgenticDelDominio($token, HOSTINGER_DOMINIO_BUZONES)[$id] ?? '';
+    if ($direccion === '') {
         throw new RuntimeException('El token de Agentic Mail no tiene acceso al buzón seleccionado.');
     }
+    if ($confirmar && !($bloqueo = bloquearLimpiezaBuzon($conexion, $id, true))) {
+        throw new RuntimeException('Hay otra operación de limpieza en curso para este buzón. Intenta de nuevo.');
+    }
 
-    $plan = planLimpiezaBuzon($token, 'mailboxes/' . $id, $corte->format('Y-m-d'));
+    $rutaBuzon = 'mailboxes/' . $id;
+    $plan = planLimpiezaBuzon($token, $rutaBuzon, $corte->format('Y-m-d'));
     foreach ($plan as $carpeta) {
         $total += count($carpeta['uids']);
     }
@@ -67,12 +64,13 @@ try {
         if (!hash_equals($prueba['huella'], $huella)) {
             throw new RuntimeException('El buzón cambió desde la vista previa. Revisa los totales antes de confirmar de nuevo.');
         }
-        foreach ($plan as $carpeta) {
-            foreach (array_chunk(array_keys($carpeta['uids']), 100) as $lote) {
-                $iniciado = true;
-                consultarAgenticMail($token, $carpeta['mensajes'] . '/delete', [], ['uids' => $lote]);
-                $eliminados += count($lote);
-            }
+        $iniciado = true;
+        eliminarPlanLimpiezaBuzon($token, $plan, $eliminados);
+        try {
+            $cuota = consultarAgenticMail($token, $rutaBuzon . '/quota');
+            $espacioFinal = espacioCuotaAgenticMail($cuota['data'] ?? []);
+        } catch (RuntimeException $e) {
+            // La consulta de cuota es independiente del resultado del borrado.
         }
     } elseif ($total > 0) {
         $nonce = bin2hex(random_bytes(32));
@@ -82,6 +80,10 @@ try {
     }
 } catch (RuntimeException $e) {
     $error = $e->getMessage();
+} finally {
+    if ($bloqueo) {
+        bloquearLimpiezaBuzon($conexion, $id, false);
+    }
 }
 
 include ROOT_PATH . 'admin/menu.php';
@@ -93,7 +95,12 @@ include ROOT_PATH . 'admin/menu.php';
             <h1>Limpiar espacio del buzón</h1>
             <?php if ($direccion !== ''): ?><p><?= $escapar($direccion) ?></p><?php endif; ?>
         </div>
-        <a class="btn btn-outline-secondary buzones-config" href="buzones.php">Volver a buzones</a>
+        <div class="buzones-config d-flex flex-wrap gap-2">
+            <?php if (preg_match('/^[A-Za-z0-9]{1,191}$/D', $id)): ?>
+                <a class="btn btn-outline-secondary" href="configurar_limpieza_buzon.php?id=<?= $escapar($id) ?>">Limpieza automática</a>
+            <?php endif; ?>
+            <a class="btn btn-outline-secondary" href="buzones.php">Volver a buzones</a>
+        </div>
     </header>
 
     <?php if ($error !== ''): ?>
@@ -105,7 +112,14 @@ include ROOT_PATH . 'admin/menu.php';
         </div>
         <?php if ($confirmar): ?><a class="btn btn-outline-secondary" href="?id=<?= $escapar(rawurlencode($id)) ?>">Nueva vista previa</a><?php endif; ?>
     <?php elseif ($confirmar): ?>
-        <p class="alert alert-success" role="status">Se eliminaron <?= $eliminados ?> mensajes. Hostinger puede tardar en actualizar el espacio utilizado.</p>
+        <div class="alert alert-success" role="status">
+            <p class="mb-1">Se eliminaron <?= $eliminados ?> mensajes.</p>
+            <?php if ($espacioFinal !== null): ?>
+                <p class="mb-0">Espacio usado después de limpiar <strong><?= $escapar(describirEspacioBuzonHostinger($espacioFinal)) ?></strong>.</p>
+            <?php else: ?>
+                <p class="mb-0">No se pudo consultar la cuota actual. El listado mostrará el espacio cuando Hostinger lo sincronice.</p>
+            <?php endif; ?>
+        </div>
     <?php else: ?>
         <section class="buzones-panel p-3 p-md-4">
             <h2 class="h5">Vista previa de todas las carpetas</h2>
