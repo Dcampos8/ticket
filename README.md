@@ -42,7 +42,7 @@ En Windows, crea una tarea diaria en el Programador de tareas con `php.exe` como
 
 El listado y el CSV muestran el espacio usado, la capacidad y el porcentaje según la última sincronización de Hostinger.
 
-1. Aplica `sql/migrations/20261208_hostinger_buzones_alertas.sql` y luego `sql/migrations/20261208_hostinger_buzones_niveles_alerta.sql`.
+1. Aplica `sql/migrations/20261208_hostinger_buzones_niveles_alerta.sql`. La migración crea la tabla de alertas o actualiza una instalación anterior.
 2. En **Conexiones e integraciones → Servicios → Buzones de Hostinger**, guarda el token del bot de alertas y el ID del chat. En un chat privado, inicia la conversación con el bot. En un grupo o canal, agrega el bot y dale permiso para enviar mensajes. Los campos `BUZONES_TELEGRAM_BOT_TOKEN` y `BUZONES_TELEGRAM_CHAT_ID` también se pueden definir en `.env`.
 3. Programa `admin/mail/alertar_espacio_buzones.php` con el PHP CLI del servidor. Por ejemplo, para revisar cada 15 minutos en Linux, ajusta las rutas de esta entrada de cron.
 
