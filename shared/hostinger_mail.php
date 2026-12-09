@@ -71,10 +71,16 @@ function celdaCsvHostinger(string $valor): string
 
 function espacioBuzonHostinger(array $buzon): ?array
 {
-    $uso = $buzon['usage']['storageUsed'] ?? null;
-    $cuota = $buzon['usage']['storageQuota'] ?? null;
-    if (!is_int($uso) || $uso < 0 || !is_int($cuota) || $cuota <= 0
-        || empty($buzon['usage']['syncedAt'])) {
+    $uso = $buzon['usage']['storageUsed'] ?? $buzon['usage']['storage_used'] ?? null;
+    $cuota = $buzon['usage']['storageQuota'] ?? $buzon['usage']['storage_quota'] ?? null;
+    if ((!is_int($uso) && !(is_string($uso) && ctype_digit($uso)))
+        || (!is_int($cuota) && !(is_string($cuota) && ctype_digit($cuota)))) {
+        return null;
+    }
+
+    $uso = (int) $uso;
+    $cuota = (int) $cuota;
+    if ($uso < 0 || $cuota <= 0) {
         return null;
     }
 
