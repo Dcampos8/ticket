@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config.php';
 require_once ROOT_PATH . 'shared/permisos.php';
 require_once ROOT_PATH . 'shared/security.php';
 require_once ROOT_PATH . 'shared/integration_settings.php';
+require_once ROOT_PATH . 'shared/hostinger_mail.php';
 require_once ROOT_PATH . 'shared/sqlserver_user_sync.php';
 require_once ROOT_PATH . 'shared/sqlserver_bridge.php';
 if (!esSuperAdmin()) { http_response_code(403); exit('Acceso denegado.'); }
@@ -23,6 +24,8 @@ $campos = [
     'HOSTINGER_API_TOKEN' => ['Buzones de Hostinger', 'Token de la API de Hostinger', true, 'password'],
     'BUZONES_TELEGRAM_BOT_TOKEN' => ['Buzones de Hostinger', 'Token del bot de alertas de espacio', true, 'password'],
     'BUZONES_TELEGRAM_CHAT_ID' => ['Buzones de Hostinger', 'ID del chat de alertas de espacio', false, 'text'],
+    'BUZONES_ALERTA_UMBRAL_PCT' => ['Buzones de Hostinger', 'Primera alerta al llegar a (%)', false, 'number'],
+    'BUZONES_ALERTA_INCREMENTO_PCT' => ['Buzones de Hostinger', 'Repetir cada (puntos porcentuales)', false, 'number'],
     'MAIL_MENSAJERIA_HOST' => ['Correo de mensajería', 'Servidor SMTP', false, 'text'],
     'MAIL_MENSAJERIA_USER' => ['Correo de mensajería', 'Usuario', false, 'text'],
     'MAIL_MENSAJERIA_PASS' => ['Correo de mensajería', 'Contraseña', true, 'password'],
@@ -38,6 +41,12 @@ $campos = [
     'GEMINI_MODEL' => ['Inteligencia artificial', 'Modelo Gemini', false, 'text'],
     'INTRANET_TICKET_API_SECRET' => ['Intranet', 'Secreto de integración', true, 'password'],
 ];
+$valoresPredeterminados = [
+    'GEMINI_MODEL' => 'gemini-3.5-flash-lite',
+    'MAIL_SISTEMAS_HOST' => '{imap.hostinger.com:993/imap/ssl}INBOX',
+    'BUZONES_ALERTA_UMBRAL_PCT' => (string) HOSTINGER_UMBRAL_ESPACIO,
+    'BUZONES_ALERTA_INCREMENTO_PCT' => (string) HOSTINGER_INCREMENTO_ESPACIO,
+];
 $keyCifradoConfigurado = claveCifradoIntegraciones() !== null;
 $usarPuenteSql = secretoPuenteSqlServer() !== '';
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
@@ -50,7 +59,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     };
     if (!validarTokenCsrf()) $error = 'La sesión expiró. Recarga la página e intenta de nuevo.';
     elseif ($accionPost === 'probar_telegram_buzones') {
-        require_once ROOT_PATH . 'shared/hostinger_mail.php';
         $bot = trim(obtenerConfiguracionIntegracion('BUZONES_TELEGRAM_BOT_TOKEN'));
         $chat = trim(obtenerConfiguracionIntegracion('BUZONES_TELEGRAM_CHAT_ID'));
         $mensaje = '';
@@ -244,7 +252,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     }
     else {
         $ok = true;
+        foreach (['BUZONES_ALERTA_UMBRAL_PCT', 'BUZONES_ALERTA_INCREMENTO_PCT'] as $clave) {
+            $valor = $_POST[$clave] ?? $valoresPredeterminados[$clave];
+            if (!is_string($valor) || porcentajeConfiguracionBuzones(trim($valor)) === null) {
+                $ok = false;
+                $error = 'El porcentaje de la primera alerta y el incremento deben ser enteros del 1 al 100.';
+                break;
+            }
+        }
         foreach ($campos as $clave => [$grupo, $etiqueta, $secreto, $tipo]) {
+            if (!$ok) break;
+            if ($tipo === 'number' && !isset($_POST[$clave])) continue;
             $valor = trim((string) ($_POST[$clave] ?? ''));
             if ($secreto && $valor === '') continue;
             if ($secreto && !$keyCifradoConfigurado) { $ok = false; $error = 'Configura APP_SETTINGS_ENCRYPTION_KEY en el .env antes de guardar claves.'; break; }
@@ -405,12 +423,12 @@ include ROOT_PATH . 'admin/menu.php';
       <?php if ($grupo !== $grupoActual): if ($grupoActual !== '') echo '</div></section>'; $grupoActual = $grupo; ?>
       <?php $iconoGrupo = ['Correo de mensajería' => 'fa-envelope', 'Reportes de tickets' => 'fa-chart-column', 'Alertas del Service Desk' => 'fa-bell', 'Correo de sistemas' => 'fa-inbox', 'Telegram' => 'fa-paper-plane', 'Inteligencia artificial' => 'fa-wand-magic-sparkles', 'Intranet' => 'fa-building-shield'][$grupo] ?? 'fa-plug'; ?>
       <section class="card integration-card mb-4"><div class="card-body"><div class="integration-group-heading"><span class="integration-group-icon"><i class="fa-solid <?= htmlspecialchars($iconoGrupo, ENT_QUOTES, 'UTF-8') ?>"></i></span><h2 class="h5"><?= htmlspecialchars($grupo) ?></h2></div><div class="row g-3">
-      <?php endif; $valorPredeterminado = $clave === 'GEMINI_MODEL' ? 'gemini-3.5-flash-lite' : ($clave === 'MAIL_SISTEMAS_HOST' ? '{imap.hostinger.com:993/imap/ssl}INBOX' : ''); $valor = obtenerConfiguracionIntegracion($clave, $valorPredeterminado); ?>
+      <?php endif; $valor = obtenerConfiguracionIntegracion($clave, $valoresPredeterminados[$clave] ?? ''); ?>
       <div class="integration-field col-12 col-md-6"><label class="form-label" for="<?= $clave ?>"><?= htmlspecialchars($etiqueta) ?></label>
         <?php if ($secreto): ?><input class="form-control" type="password" id="<?= $clave ?>" name="<?= $clave ?>" autocomplete="new-password" placeholder="<?= $valor !== '' ? 'Configurado; vacío conserva el valor actual' : 'Sin configurar' ?>" <?= !$keyCifradoConfigurado ? 'disabled' : '' ?>>
-        <?php else: ?><input class="form-control" type="<?= in_array($tipo, ['email', 'url'], true) ? $tipo : 'text' ?>" id="<?= $clave ?>" name="<?= $clave ?>" value="<?= htmlspecialchars((string) $valor, ENT_QUOTES, 'UTF-8') ?>" <?= $clave === 'INTRANET_TICKET_API_SECRET' ? 'minlength="32"' : '' ?>><?php endif; ?>
+        <?php else: ?><input class="form-control" type="<?= $tipo ?>" id="<?= $clave ?>" name="<?= $clave ?>" value="<?= htmlspecialchars((string) $valor, ENT_QUOTES, 'UTF-8') ?>" <?= $clave === 'INTRANET_TICKET_API_SECRET' ? 'minlength="32"' : '' ?> <?= $tipo === 'number' ? 'min="1" max="100" step="1" required' : '' ?>><?php endif; ?>
       </div>
-      <?php if ($clave === 'BUZONES_TELEGRAM_CHAT_ID'): ?>
+      <?php if ($clave === 'BUZONES_ALERTA_INCREMENTO_PCT'): ?>
         <div class="col-12">
           <button class="btn btn-outline-secondary" type="submit" form="prueba-telegram-buzones"><i class="fa-solid fa-paper-plane me-2" aria-hidden="true"></i>Enviar mensaje de prueba</button>
           <small class="d-block text-muted mt-1">Usa el token y el ID del chat guardados.</small>

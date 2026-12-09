@@ -2,6 +2,21 @@
 
 const HOSTINGER_DOMINIO_BUZONES = 'transportesvaladez.com';
 const HOSTINGER_UMBRAL_ESPACIO = 70;
+const HOSTINGER_INCREMENTO_ESPACIO = 10;
+
+function porcentajeConfiguracionBuzones(string $valor): ?int
+{
+    $porcentaje = filter_var($valor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
+    return $porcentaje === false ? null : $porcentaje;
+}
+
+function nivelAlertaEspacioBuzon(float $porcentaje, int $umbral, int $incremento): ?int
+{
+    if ($porcentaje < $umbral) {
+        return null;
+    }
+    return $umbral + (int) floor(($porcentaje - $umbral) / $incremento) * $incremento;
+}
 
 function enviarAlertaEspacioTelegram(string $token, string $chat, string $mensaje): bool
 {

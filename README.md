@@ -42,7 +42,7 @@ En Windows, crea una tarea diaria en el Programador de tareas con `php.exe` como
 
 El listado y el CSV muestran el espacio usado, la capacidad y el porcentaje según la última sincronización de Hostinger.
 
-1. Aplica `sql/migrations/20261208_hostinger_buzones_alertas.sql`.
+1. Aplica `sql/migrations/20261208_hostinger_buzones_alertas.sql` y luego `sql/migrations/20261208_hostinger_buzones_niveles_alerta.sql`.
 2. En **Conexiones e integraciones → Servicios → Buzones de Hostinger**, guarda el token del bot de alertas y el ID del chat. En un chat privado, inicia la conversación con el bot. En un grupo o canal, agrega el bot y dale permiso para enviar mensajes. Los campos `BUZONES_TELEGRAM_BOT_TOKEN` y `BUZONES_TELEGRAM_CHAT_ID` también se pueden definir en `.env`.
 3. Programa `admin/mail/alertar_espacio_buzones.php` con el PHP CLI del servidor. Por ejemplo, para revisar cada 15 minutos en Linux, ajusta las rutas de esta entrada de cron.
 
@@ -52,7 +52,9 @@ El listado y el CSV muestran el espacio usado, la capacidad y el porcentaje seg�
 
 En Windows, usa el Programador de tareas con `php.exe` y la ruta del script como argumento.
 
-La primera revisión avisa por cada buzón que ya esté al 70 % o más. Se vuelve a enviar un aviso si el buzón baja del 70 % y luego alcanza el umbral de nuevo. La detección depende de cuándo Hostinger sincroniza los datos de uso.
+En **Buzones de Hostinger** puedes elegir el porcentaje de la primera alerta y el incremento en puntos porcentuales. Los valores iniciales son 70 % y 10 puntos, por lo que el bot avisa al llegar al 70 %, 80 %, 90 % y así sucesivamente. También se pueden configurar en `.env` mediante `BUZONES_ALERTA_UMBRAL_PCT` y `BUZONES_ALERTA_INCREMENTO_PCT`.
+
+Si una revisión detecta que el buzón cruzó varios niveles, envía un solo aviso con el nivel más alto alcanzado. Al bajar del primer umbral, se reinicia la secuencia para ese buzón. Las alertas registradas antes de esta actualización se conservan como avisos del 70 %. La detección depende de cuándo Hostinger sincroniza los datos de uso.
 
 ### Sincronización de usuarios desde SQL Server
 

@@ -12,6 +12,8 @@ require_once __DIR__ . '/../../shared/hostinger_mail.php';
 $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_API_TOKEN'));
 $bot = trim(obtenerConfiguracionIntegracion('BUZONES_TELEGRAM_BOT_TOKEN'));
 $chat = trim(obtenerConfiguracionIntegracion('BUZONES_TELEGRAM_CHAT_ID'));
+$umbral = porcentajeConfiguracionBuzones(obtenerConfiguracionIntegracion('BUZONES_ALERTA_UMBRAL_PCT')) ?? HOSTINGER_UMBRAL_ESPACIO;
+$incremento = porcentajeConfiguracionBuzones(obtenerConfiguracionIntegracion('BUZONES_ALERTA_INCREMENTO_PCT')) ?? HOSTINGER_INCREMENTO_ESPACIO;
 if ($token === '' || !preg_match('/^[0-9]+:[A-Za-z0-9_-]+$/D', $bot) || $chat === '') {
     fwrite(STDERR, "Configura Hostinger y el bot de alertas en Conexiones e integraciones.\n");
     exit(2);
@@ -26,11 +28,15 @@ try {
         exit(0);
     }
 
-    $alertados = array_fill_keys(
-        array_column($conexion->query('SELECT buzon_id FROM hostinger_buzones_alertas')->fetch_all(MYSQLI_ASSOC), 'buzon_id'),
-        true
+    $alertados = array_column(
+        $conexion->query('SELECT buzon_id, nivel_notificado FROM hostinger_buzones_alertas')->fetch_all(MYSQLI_ASSOC),
+        'nivel_notificado',
+        'buzon_id'
     );
-    $registrar = $conexion->prepare('INSERT INTO hostinger_buzones_alertas (buzon_id) VALUES (?)');
+    $registrar = $conexion->prepare(
+        'INSERT INTO hostinger_buzones_alertas (buzon_id, nivel_notificado) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE nivel_notificado = ?'
+    );
     $restablecer = $conexion->prepare('DELETE FROM hostinger_buzones_alertas WHERE buzon_id = ?');
     $plan = buscarPlanCorreoHostinger($token, HOSTINGER_DOMINIO_BUZONES);
     $pagina = 1;
@@ -43,27 +49,28 @@ try {
                 continue;
             }
             $id = $buzon['id'];
-            if ($espacio['porcentaje'] < HOSTINGER_UMBRAL_ESPACIO) {
+            $nivel = nivelAlertaEspacioBuzon($espacio['porcentaje'], $umbral, $incremento);
+            if ($nivel === null) {
                 if (isset($alertados[$id])) {
                     $restablecer->execute([$id]);
                     unset($alertados[$id]);
                 }
                 continue;
             }
-            if (isset($alertados[$id])) {
+            if ($nivel <= ($alertados[$id] ?? 0)) {
                 continue;
             }
             $mensaje = "Alerta de espacio del buzón\n" . $buzon['address']
                 . "\n" . describirEspacioBuzonHostinger($espacio)
-                . "\nUmbral de aviso " . HOSTINGER_UMBRAL_ESPACIO . ' %';
+                . "\nNivel de aviso alcanzado " . $nivel . ' %';
             if (!enviarAlertaEspacioTelegram($bot, $chat, $mensaje)) {
                 fwrite(STDERR, "Telegram no confirmó la alerta para {$buzon['address']}.\n");
                 $fallo = true;
                 // Se reintentará en la siguiente revisión, también si Telegram limita los envíos.
                 break 2;
             }
-            $registrar->execute([$id]);
-            $alertados[$id] = true;
+            $registrar->execute([$id, $nivel, $nivel]);
+            $alertados[$id] = $nivel;
         }
         $pagina++;
     } while ($pagina <= $ultimaPagina);

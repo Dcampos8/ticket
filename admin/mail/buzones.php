@@ -16,6 +16,7 @@ $busqueda = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 $exportar = ($_GET['exportar'] ?? '') === 'csv';
 $pagina = $exportar ? 1 : (filter_input(INPUT_GET, 'pagina', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1);
 $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_API_TOKEN'));
+$umbral = porcentajeConfiguracionBuzones(obtenerConfiguracionIntegracion('BUZONES_ALERTA_UMBRAL_PCT')) ?? HOSTINGER_UMBRAL_ESPACIO;
 $error = '';
 $buzones = [];
 $total = 0;
@@ -183,7 +184,7 @@ include ROOT_PATH . 'admin/menu.php';
         <ul class="buzones-list">
                 <?php foreach ($buzones as $buzon):
                     $espacio = espacioBuzonHostinger($buzon);
-                    $enAlerta = $espacio !== null && $espacio['porcentaje'] >= HOSTINGER_UMBRAL_ESPACIO;
+                    $enAlerta = $espacio !== null && $espacio['porcentaje'] >= $umbral;
                     $estado = strtolower($buzon['status']);
                     $etiquetaEstado = match ($estado) {
                         'active' => 'Activo', 'inactive' => 'Inactivo', 'suspended' => 'Suspendido',
