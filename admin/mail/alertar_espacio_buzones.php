@@ -9,22 +9,6 @@ if (PHP_SAPI !== 'cli') {
 require_once __DIR__ . '/../../shared/integration_settings.php';
 require_once __DIR__ . '/../../shared/hostinger_mail.php';
 
-function enviarAlertaEspacioTelegram(string $token, string $chat, string $mensaje): bool
-{
-    $curl = curl_init('https://api.telegram.org/bot' . $token . '/sendMessage');
-    curl_setopt_array($curl, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 3,
-        CURLOPT_TIMEOUT => 10,
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => http_build_query(['chat_id' => $chat, 'text' => $mensaje]),
-    ]);
-    $contenido = curl_exec($curl);
-    $estado = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-    $respuesta = is_string($contenido) ? json_decode($contenido, true) : null;
-    return $estado === 200 && ($respuesta['ok'] ?? false) === true;
-}
-
 $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_API_TOKEN'));
 $bot = trim(obtenerConfiguracionIntegracion('BUZONES_TELEGRAM_BOT_TOKEN'));
 $chat = trim(obtenerConfiguracionIntegracion('BUZONES_TELEGRAM_CHAT_ID'));

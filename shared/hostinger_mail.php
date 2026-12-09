@@ -3,6 +3,26 @@
 const HOSTINGER_DOMINIO_BUZONES = 'transportesvaladez.com';
 const HOSTINGER_UMBRAL_ESPACIO = 70;
 
+function enviarAlertaEspacioTelegram(string $token, string $chat, string $mensaje): bool
+{
+    if (!function_exists('curl_init') || !preg_match('/^[0-9]+:[A-Za-z0-9_-]+$/D', $token) || $chat === '') {
+        return false;
+    }
+
+    $curl = curl_init('https://api.telegram.org/bot' . $token . '/sendMessage');
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 3,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query(['chat_id' => $chat, 'text' => $mensaje]),
+    ]);
+    $contenido = curl_exec($curl);
+    $estado = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    $respuesta = is_string($contenido) ? json_decode($contenido, true) : null;
+    return $estado === 200 && ($respuesta['ok'] ?? false) === true;
+}
+
 function consultarCorreoHostinger(string $token, string $ruta, array $parametros): array
 {
     if (!function_exists('curl_init')) {

@@ -9,6 +9,11 @@ if (!esSuperAdmin()) { http_response_code(403); exit('Acceso denegado.'); }
 $csrf = asegurarTokenCsrf();
 $mensaje = '';
 $error = '';
+$resultadoPrueba = $_SESSION['prueba_telegram_buzones'] ?? null;
+unset($_SESSION['prueba_telegram_buzones']);
+if ($resultadoPrueba !== null) {
+    [$mensaje, $error] = $resultadoPrueba;
+}
 $vistaPreviaUsuarios = null;
 $modoVistaPrevia = 'full';
 $pestanasValidas = ['marca', 'usuarios', 'disponibilidad', 'servicios'];
@@ -44,6 +49,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         default => 'servicios',
     };
     if (!validarTokenCsrf()) $error = 'La sesión expiró. Recarga la página e intenta de nuevo.';
+    elseif ($accionPost === 'probar_telegram_buzones') {
+        require_once ROOT_PATH . 'shared/hostinger_mail.php';
+        $bot = trim(obtenerConfiguracionIntegracion('BUZONES_TELEGRAM_BOT_TOKEN'));
+        $chat = trim(obtenerConfiguracionIntegracion('BUZONES_TELEGRAM_CHAT_ID'));
+        $mensaje = '';
+        if ($bot === '' || $chat === '') {
+            $error = 'Guarda el token y el ID del chat del bot de buzones antes de enviar la prueba.';
+        } elseif (enviarAlertaEspacioTelegram($bot, $chat, 'Mensaje de prueba del bot de alertas de espacio de buzones.')) {
+            $mensaje = 'Telegram confirmó el envío del mensaje de prueba.';
+        } else {
+            $error = 'No se confirmó el envío de prueba. Revisa el token, el ID del chat y los permisos del bot.';
+        }
+        $_SESSION['prueba_telegram_buzones'] = [$mensaje, $error];
+        header('Location: ?tab=servicios', true, 303);
+        exit;
+    }
     elseif (($_POST['accion'] ?? '') === 'estado_sitio') {
         $estadoSitio = ($_POST['sitio_dado_de_baja'] ?? '0') === '1' ? '1' : '0';
         if (guardarConfiguracionIntegracion('SITIO_DADO_DE_BAJA', $estadoSitio, false, (string) ($_SESSION['usuario'] ?? 'superadmin'))) {
@@ -374,6 +395,10 @@ include ROOT_PATH . 'admin/menu.php';
       </div>
       <div class="tab-pane fade <?= $pestanaActiva === 'servicios' ? 'show active' : '' ?>" id="servicios-pane" role="tabpanel" aria-labelledby="servicios-tab" tabindex="0">
   <?php if (!$keyCifradoConfigurado): ?><div class="alert alert-warning">Para guardar contraseñas y tokens, agrega <code>APP_SETTINGS_ENCRYPTION_KEY</code> al archivo .env con al menos 32 caracteres y reinicia PHP.</div><?php endif; ?>
+  <form id="prueba-telegram-buzones" method="post">
+    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+    <input type="hidden" name="accion" value="probar_telegram_buzones">
+  </form>
   <form method="post" class="integration-form">
     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
     <?php $grupoActual = ''; foreach ($campos as $clave => [$grupo, $etiqueta, $secreto, $tipo]): ?>
@@ -385,6 +410,12 @@ include ROOT_PATH . 'admin/menu.php';
         <?php if ($secreto): ?><input class="form-control" type="password" id="<?= $clave ?>" name="<?= $clave ?>" autocomplete="new-password" placeholder="<?= $valor !== '' ? 'Configurado; vacío conserva el valor actual' : 'Sin configurar' ?>" <?= !$keyCifradoConfigurado ? 'disabled' : '' ?>>
         <?php else: ?><input class="form-control" type="<?= in_array($tipo, ['email', 'url'], true) ? $tipo : 'text' ?>" id="<?= $clave ?>" name="<?= $clave ?>" value="<?= htmlspecialchars((string) $valor, ENT_QUOTES, 'UTF-8') ?>" <?= $clave === 'INTRANET_TICKET_API_SECRET' ? 'minlength="32"' : '' ?>><?php endif; ?>
       </div>
+      <?php if ($clave === 'BUZONES_TELEGRAM_CHAT_ID'): ?>
+        <div class="col-12">
+          <button class="btn btn-outline-secondary" type="submit" form="prueba-telegram-buzones"><i class="fa-solid fa-paper-plane me-2" aria-hidden="true"></i>Enviar mensaje de prueba</button>
+          <small class="d-block text-muted mt-1">Usa el token y el ID del chat guardados.</small>
+        </div>
+      <?php endif; ?>
     <?php endforeach; ?></div></div></section>
     <div class="d-flex justify-content-end"><button class="btn btn-danger px-4" type="submit"><i class="fa-solid fa-floppy-disk me-2"></i>Guardar configuración</button></div>
   </form>
