@@ -95,7 +95,7 @@ try {
 include ROOT_PATH . 'admin/menu.php';
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>css/buzones-hostinger.css?v=<?= filemtime(ROOT_PATH . 'css/buzones-hostinger.css') ?>">
-<main class="buzones-page">
+<main class="container buzones-page">
     <header class="buzones-hero">
         <div>
             <h1>Limpiar espacio del buzón</h1>

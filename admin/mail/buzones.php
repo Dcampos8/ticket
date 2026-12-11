@@ -211,6 +211,11 @@ include ROOT_PATH . 'admin/menu.php';
     <?php if ($error === '' && $buzones === []): ?>
         <p class="buzones-empty"><?= $busqueda === '' ? 'No hay buzones para mostrar.' : 'No encontramos buzones con esa dirección.' ?></p>
     <?php elseif ($error === ''): ?>
+        <div class="buzones-columnas" aria-hidden="true">
+            <span>Buzón y responsables</span>
+            <span>Espacio utilizado</span>
+            <span>Limpieza</span>
+        </div>
         <ul class="buzones-list">
                 <?php foreach ($buzones as $buzon):
                     $espacio = espacioBuzonHostinger($buzon);
@@ -315,12 +320,13 @@ include ROOT_PATH . 'admin/menu.php';
                         <?php foreach ($reglasLimpieza as $regla):
                             $buzonId = $regla['buzon_id'];
                             $direccion = $direccionesLimpieza[$buzonId] ?? null;
+                            $partesDireccion = $direccion === null ? [] : explode('@', $direccion, 2);
                             $valor = (int) $regla['valor'];
                         ?>
                             <tr>
                                 <td>
                                     <?php if ($direccion !== null): ?>
-                                        <a href="<?= $escapar('configurar_limpieza_buzon.php?' . http_build_query(['id' => $buzonId])) ?>"><?= $escapar($direccion) ?></a>
+                                        <a href="<?= $escapar('configurar_limpieza_buzon.php?' . http_build_query(['id' => $buzonId])) ?>"><?= $escapar($partesDireccion[0]) ?><?php if (isset($partesDireccion[1])): ?><wbr>@<?= $escapar($partesDireccion[1]) ?><?php endif; ?></a>
                                     <?php else: ?>
                                         Dirección no disponible
                                         <small class="d-block text-muted"><?= $escapar($buzonId) ?></small>
