@@ -324,7 +324,7 @@ include ROOT_PATH . 'admin/menu.php';
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <?= $regla['modo'] === 'ocupacion' ? 'Al llegar al ' . $valor . ' %' : 'Cada ' . $valor . ' h' ?>
+                                    <?= $regla['modo'] === 'ocupacion' ? 'Al llegar al ' . $valor . '&nbsp;%' : 'Cada ' . $valor . '&nbsp;h' ?>
                                     <small class="d-block text-muted"><?= $regla['activa'] ? 'Activa' : 'Desactivada' ?></small>
                                 </td>
                             </tr>

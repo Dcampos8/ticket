@@ -137,7 +137,18 @@
 .buzones-limpieza-tabla {
     font-size: .875rem;
     table-layout: fixed;
+}
+
+.buzones-limpieza table.buzones-limpieza-tabla :is(th, td) {
+    padding: .65rem .75rem;
+    vertical-align: top;
+    white-space: normal;
     overflow-wrap: anywhere;
+}
+
+.buzones-limpieza table.buzones-limpieza-tabla :is(th, td):last-child {
+    min-width: 0;
+    width: auto;
 }
 
 .buzones-limpieza-tabla th:first-child { width: 65%; }
