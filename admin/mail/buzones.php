@@ -162,6 +162,16 @@ try {
     $error = $e->getMessage();
 }
 
+$aliasPorBuzon = [];
+$errorAlias = '';
+if ($error === '' && !$exportar && $buzones !== []) {
+    try {
+        $aliasPorBuzon = consultarAliasPorBuzonHostinger($token, $plan);
+    } catch (RuntimeException $e) {
+        $errorAlias = 'No se pudieron cargar los alias. ' . $e->getMessage();
+    }
+}
+
 $reglasLimpieza = [];
 $direccionesLimpieza = array_column($buzones, 'address', 'id');
 $errorLimpieza = '';
@@ -210,6 +220,9 @@ include ROOT_PATH . 'admin/menu.php';
     <?php elseif ($guardado): ?>
         <div class="alert alert-success" role="status">Asignación guardada.</div>
     <?php endif; ?>
+    <?php if ($errorAlias !== ''): ?>
+        <div class="alert alert-warning" role="alert"><?= $escapar($errorAlias) ?></div>
+    <?php endif; ?>
 
     <section class="buzones-panel" aria-label="Listado de buzones">
         <div class="buzones-toolbar">
@@ -236,7 +249,7 @@ include ROOT_PATH . 'admin/menu.php';
         <p class="buzones-empty"><?= $busqueda === '' ? 'No hay buzones para mostrar.' : 'No encontramos buzones con esa dirección.' ?></p>
     <?php elseif ($error === ''): ?>
         <div class="buzones-columnas">
-            <span class="buzones-columna-escritorio">Buzón y responsables</span>
+            <span class="buzones-columna-escritorio">Buzón, alias y responsables</span>
             <a class="buzones-orden" href="<?= $url(['espacio' => $ordenEspacio === 'desc' ? 'asc' : 'desc']) ?>">
                 Espacio utilizado
                 <span aria-hidden="true"><?= match ($ordenEspacio) { 'desc' => '↓', 'asc' => '↑', default => '↕' } ?></span>
@@ -264,6 +277,12 @@ include ROOT_PATH . 'admin/menu.php';
                                 <strong><?= $escapar($buzon['address']) ?></strong>
                                 <span class="buzones-status <?= $estado === 'active' ? 'is-active' : '' ?>"><?= $escapar($etiquetaEstado) ?></span>
                             </div>
+                            <?php if (isset($aliasPorBuzon[$buzon['id']])): ?>
+                                <div class="buzones-people">
+                                    <small>Alias</small>
+                                    <span><?= $escapar(implode(', ', $aliasPorBuzon[$buzon['id']])) ?></span>
+                                </div>
+                            <?php endif; ?>
                             <div class="buzones-people">
                                 <small>Personas asignadas</small>
                                 <span><?= $escapar($personasDelBuzon($buzon['id'])) ?></span>

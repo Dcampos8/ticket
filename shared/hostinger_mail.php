@@ -89,6 +89,11 @@ function consultarBuzonesHostinger(string $token, string $plan, string $busqueda
         $parametros['search'] = $busqueda;
     }
     $respuesta = consultarCorreoHostinger($token, 'orders/' . rawurlencode($plan) . '/mailboxes', $parametros);
+    return normalizarPaginacionCorreoHostinger($respuesta);
+}
+
+function normalizarPaginacionCorreoHostinger(array $respuesta): array
+{
     $total = $respuesta['meta']['total'] ?? null;
     $porPagina = $respuesta['meta']['perPage'] ?? $respuesta['meta']['per_page'] ?? null;
     if (!is_int($total) || $total < 0 || !is_int($porPagina) || $porPagina < 1) {
@@ -96,6 +101,27 @@ function consultarBuzonesHostinger(string $token, string $plan, string $busqueda
     }
     $respuesta['meta']['perPage'] = $porPagina;
     return $respuesta;
+}
+
+function consultarAliasPorBuzonHostinger(string $token, string $plan): array
+{
+    $ruta = 'orders/' . rawurlencode($plan) . '/aliases';
+    $aliasPorBuzon = [];
+    $pagina = 1;
+    do {
+        $respuesta = normalizarPaginacionCorreoHostinger(consultarCorreoHostinger($token, $ruta, ['page' => $pagina]));
+        foreach ($respuesta['data'] as $alias) {
+            $buzonId = $alias['mailbox']['id'] ?? null;
+            $direccion = $alias['address'] ?? null;
+            if (!is_string($buzonId) || $buzonId === '' || !is_string($direccion) || $direccion === '') {
+                throw new RuntimeException('Hostinger devolvió un alias sin buzón o dirección.');
+            }
+            $aliasPorBuzon[$buzonId][$direccion] = $direccion;
+        }
+        $pagina++;
+    } while (($pagina - 1) * $respuesta['meta']['perPage'] < $respuesta['meta']['total']);
+
+    return $aliasPorBuzon;
 }
 
 function celdaCsvHostinger(string $valor): string
