@@ -164,12 +164,16 @@
 
     .buzones-resumen > :not(.buzones-panel) { grid-column: 1 / -1; }
     .buzones-limpieza { margin-top: 0; }
+}
+
+@media (min-width: 851px) {
     .buzones-resumen .buzones-row { grid-template-columns: minmax(0, 1fr) auto minmax(9rem, .55fr); }
-    .buzones-resumen .buzones-action { grid-column: 2 / -1; justify-self: end; }
+    .buzones-resumen .buzones-action { grid-column: 2 / -1; justify-content: flex-end; }
 }
 
 @media (max-width: 850px) {
     .buzones-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .buzones-resumen .buzones-action { grid-column: 1 / -1; }
 }
 
 @media (max-width: 520px) {
