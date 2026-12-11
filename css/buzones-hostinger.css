@@ -190,7 +190,17 @@
 .buzones-resumen .buzones-toolbar,
 .buzones-resumen .buzones-footer { background: #fff; }
 
-.buzones-columnas { display: none; }
+.buzones-columnas {
+    padding: .6rem 1.25rem;
+    border-bottom: 1px solid #e6ebf2;
+    background: #f7f9fc;
+    color: #45536a;
+    font-size: .8rem;
+    font-weight: 600;
+}
+
+.buzones-columna-escritorio { display: none; }
+.buzones-columnas .buzones-orden { justify-self: start; color: inherit; }
 
 .buzones-resumen .buzones-row {
     grid-template-columns: minmax(0, 1fr);
@@ -240,15 +250,8 @@
         align-items: center;
     }
 
-    .buzones-columnas {
-        display: grid;
-        padding: .6rem 1.25rem;
-        border-bottom: 1px solid #e6ebf2;
-        background: #f7f9fc;
-        color: #45536a;
-        font-size: .8rem;
-        font-weight: 600;
-    }
+    .buzones-columnas { display: grid; }
+    .buzones-columna-escritorio { display: block; }
 
     .buzones-controles { display: contents; }
     .buzones-controles .buzones-storage small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

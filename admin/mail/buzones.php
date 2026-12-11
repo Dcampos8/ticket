@@ -14,6 +14,9 @@ if (!esSuperAdmin()) {
 header('Cache-Control: private, no-store');
 $dominio = HOSTINGER_DOMINIO_BUZONES;
 $busqueda = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+$ordenEspacio = $_GET['espacio'] ?? '';
+$ordenEspacio = in_array($ordenEspacio, ['asc', 'desc'], true) ? $ordenEspacio : '';
+$parametrosListado = ['q' => $busqueda] + ($ordenEspacio === '' ? [] : ['espacio' => $ordenEspacio]);
 $exportar = ($_GET['exportar'] ?? '') === 'csv';
 $pagina = $exportar ? 1 : (filter_input(INPUT_GET, 'pagina', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1);
 $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_API_TOKEN'));
@@ -38,10 +41,27 @@ try {
         throw new RuntimeException('Configura el token de Hostinger en Conexiones e integraciones.');
     }
     $plan = buscarPlanCorreoHostinger($token, $dominio);
-    $respuesta = consultarBuzonesHostinger($token, $plan, $busqueda, $pagina);
+    $respuesta = consultarBuzonesHostinger($token, $plan, $busqueda, $ordenEspacio === '' ? $pagina : 1);
     $buzones = $respuesta['data'];
     $total = $respuesta['meta']['total'];
     $ultimaPagina = max(1, (int) ceil($total / $respuesta['meta']['perPage']));
+
+    if ($ordenEspacio !== '') {
+        $buzonesOrdenados = $buzones;
+        for ($numero = 2; $numero <= $ultimaPagina; $numero++) {
+            $lote = consultarBuzonesHostinger($token, $plan, $busqueda, $numero);
+            array_push($buzonesOrdenados, ...$lote['data']);
+        }
+        usort($buzonesOrdenados, static function (array $a, array $b) use ($ordenEspacio): int {
+            $ocupacionA = espacioBuzonHostinger($a)['porcentaje'] ?? null;
+            $ocupacionB = espacioBuzonHostinger($b)['porcentaje'] ?? null;
+            $sinDatos = ($ocupacionA === null) <=> ($ocupacionB === null);
+            $comparacion = $ordenEspacio === 'asc' ? $ocupacionA <=> $ocupacionB : $ocupacionB <=> $ocupacionA;
+            return $sinDatos ?: ($comparacion ?: strcasecmp($a['address'], $b['address']));
+        });
+        $pagina = min($pagina, $ultimaPagina);
+        $buzones = array_slice($buzonesOrdenados, ($pagina - 1) * $respuesta['meta']['perPage'], $respuesta['meta']['perPage']);
+    }
 
     require_once ROOT_PATH . 'backend/conexion.php';
     try {
@@ -88,7 +108,7 @@ try {
         } catch (RuntimeException $e) {
             throw new RuntimeException('No se pudo guardar la asignación. Vuelve a intentar.');
         }
-        header('Location: ?' . http_build_query(['q' => $busqueda, 'pagina' => $pagina, 'guardado' => 1]), true, 303);
+        header('Location: ?' . http_build_query($parametrosListado + ['pagina' => $pagina, 'guardado' => 1]), true, 303);
         exit;
     }
 
@@ -111,11 +131,12 @@ try {
         try {
             fwrite($csv, "\xEF\xBB\xBF");
             fputcsv($csv, ['Dirección', 'Estado', 'Personas asignadas', 'Espacio utilizado'], ',', '"', '', "\r\n");
-            for ($numero = 1; $numero <= $ultimaPagina; $numero++) {
+            $paginasCsv = $ordenEspacio === '' ? $ultimaPagina : 1;
+            for ($numero = 1; $numero <= $paginasCsv; $numero++) {
                 if ($numero > 1) {
                     $respuesta = consultarBuzonesHostinger($token, $plan, $busqueda, $numero);
                 }
-                foreach ($respuesta['data'] as $buzon) {
+                foreach ($buzonesOrdenados ?? $respuesta['data'] as $buzon) {
                     $espacio = espacioBuzonHostinger($buzon);
                     fputcsv($csv, [
                         celdaCsvHostinger($buzon['address']),
@@ -172,7 +193,7 @@ if (!$exportar) {
 }
 
 $escapar = static fn(string $valor): string => htmlspecialchars($valor, ENT_QUOTES, 'UTF-8');
-$url = static fn(array $opciones): string => $escapar('?' . http_build_query(['q' => $busqueda] + $opciones));
+$url = static fn(array $opciones): string => $escapar('?' . http_build_query($opciones + $parametrosListado));
 include ROOT_PATH . 'admin/menu.php';
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>css/buzones-hostinger.css?v=<?= filemtime(ROOT_PATH . 'css/buzones-hostinger.css') ?>">
@@ -193,6 +214,9 @@ include ROOT_PATH . 'admin/menu.php';
     <section class="buzones-panel" aria-label="Listado de buzones">
         <div class="buzones-toolbar">
             <form method="get" role="search" aria-label="Buscar buzones">
+                <?php if ($ordenEspacio !== ''): ?>
+                    <input type="hidden" name="espacio" value="<?= $escapar($ordenEspacio) ?>">
+                <?php endif; ?>
                 <label for="buzon-busqueda" class="visually-hidden">Dirección de correo</label>
                 <div class="buzones-search">
                     <i class="fas fa-search" aria-hidden="true"></i>
@@ -200,7 +224,7 @@ include ROOT_PATH . 'admin/menu.php';
                 </div>
                 <button class="btn btn-danger" type="submit">Buscar</button>
                 <?php if ($busqueda !== ''): ?>
-                    <a class="btn btn-link" href="?">Limpiar</a>
+                    <a class="btn btn-link" href="<?= $url(['q' => '']) ?>">Limpiar</a>
                 <?php endif; ?>
             </form>
             <?php if ($error === '' && $total > 0): ?>
@@ -211,10 +235,18 @@ include ROOT_PATH . 'admin/menu.php';
     <?php if ($error === '' && $buzones === []): ?>
         <p class="buzones-empty"><?= $busqueda === '' ? 'No hay buzones para mostrar.' : 'No encontramos buzones con esa dirección.' ?></p>
     <?php elseif ($error === ''): ?>
-        <div class="buzones-columnas" aria-hidden="true">
-            <span>Buzón y responsables</span>
-            <span>Espacio utilizado</span>
-            <span>Limpieza</span>
+        <div class="buzones-columnas">
+            <span class="buzones-columna-escritorio">Buzón y responsables</span>
+            <a class="buzones-orden" href="<?= $url(['espacio' => $ordenEspacio === 'desc' ? 'asc' : 'desc']) ?>">
+                Espacio utilizado
+                <span aria-hidden="true"><?= match ($ordenEspacio) { 'desc' => '↓', 'asc' => '↑', default => '↕' } ?></span>
+                <span class="visually-hidden"><?= match ($ordenEspacio) {
+                    'desc' => 'ordenado de mayor a menor ocupación. Cambiar a menor a mayor.',
+                    'asc' => 'ordenado de menor a mayor ocupación. Cambiar a mayor a menor.',
+                    default => 'ordenar de mayor a menor ocupación.',
+                } ?></span>
+            </a>
+            <span class="buzones-columna-escritorio">Limpieza</span>
         </div>
         <ul class="buzones-list">
                 <?php foreach ($buzones as $buzon):
