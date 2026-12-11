@@ -13,11 +13,9 @@ requerirModulo('mantenimiento');
 
 // 4. Conexión a la base de datos
 require_once(ROOT_PATH . 'backend/conexion.php');
-$conexion->set_charset("utf8");
+$conexion->set_charset("utf8mb4");
 
-// 5. Cargar el menú y headers usando rutas absolutas
-include(ROOT_PATH . 'admin/menu.php');
-
+$exportarExcel = ($_GET['exportar'] ?? '') === 'xlsx';
 /* ================= CONSULTA BASE ================= */
 $query = "
 SELECT 
@@ -41,7 +39,53 @@ LEFT JOIN inventario_equipos eq ON pm.id_equipo = eq.id
 ORDER BY mr.fecha_real DESC
 ";
 
-$result = $conexion->query($query);
+$result = $conexion->query($query, $exportarExcel ? MYSQLI_USE_RESULT : MYSQLI_STORE_RESULT);
+
+if ($exportarExcel) {
+    require_once(ROOT_PATH . 'admin/inventario/xlsxwriter/xlsxwriter.class.php');
+
+    $writer = new XLSXWriter();
+    $writer->setFormulaDetection(false);
+    $hoja = 'Mantenimientos';
+    $columnas = [
+        'id_programacion' => 'ID de programación',
+        'fecha_real' => 'Fecha de realización',
+        'area_plan' => 'Área',
+        'marca' => 'Marca',
+        'modelo' => 'Modelo',
+        'no_serie' => 'Número de serie',
+        'nombre_responsable' => 'Responsable',
+        'tecnico' => 'Técnico',
+        'actividades' => 'Actividades',
+        'refacciones' => 'Refacciones',
+        'observaciones' => 'Observaciones',
+        'ticket_generado' => 'Ticket generado',
+    ];
+    $writer->writeSheetHeader($hoja, array_fill_keys(array_values($columnas), 'string'), [
+        'widths' => [21, 23, 23, 18, 22, 24, 28, 24, 48, 36, 48, 18],
+        'freeze_rows' => 1,
+        'font-style' => 'bold',
+    ]);
+
+    $campos = array_keys($columnas);
+    while ($row = $result->fetch_assoc()) {
+        $valores = [];
+        foreach ($campos as $campo) {
+            $valores[] = $row[$campo];
+        }
+        $writer->writeSheetRow($hoja, $valores);
+    }
+    $result->free();
+    $conexion->close();
+
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="historial_mantenimientos_' . date('Y-m-d') . '.xlsx"');
+    header('Cache-Control: no-store');
+    $writer->writeToStdOut();
+    exit;
+}
+
+include(ROOT_PATH . 'admin/menu.php');
 
 // Obtener el total de registros para el badge superior
 $totalHistorial = $result->num_rows;
@@ -56,7 +100,10 @@ $totalHistorial = $result->num_rows;
                 <h2 class="fw-bold mb-0">Historial de Mantenimientos Realizados</h2>
                 <p class="text-muted">Registro de órdenes completadas e infraestructura IT intervenida</p>
             </div>
-            <div class="text-end">
+            <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
+                <a href="?exportar=xlsx" class="btn btn-sm btn-outline-success fw-bold">
+                    <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Exportar a Excel
+                </a>
                 <span class="badge bg-dark p-2">Total Registros: <?= $totalHistorial ?></span>
             </div>
         </div>
