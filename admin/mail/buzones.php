@@ -176,9 +176,8 @@ $url = static fn(array $opciones): string => $escapar('?' . http_build_query(['q
 include ROOT_PATH . 'admin/menu.php';
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>css/buzones-hostinger.css?v=<?= filemtime(ROOT_PATH . 'css/buzones-hostinger.css') ?>">
-<main class="buzones-page buzones-resumen">
+<main class="container buzones-page buzones-resumen">
     <header class="buzones-hero">
-        <span class="buzones-hero-icon" aria-hidden="true"><i class="fas fa-envelope"></i></span>
         <div>
             <h1>Buzones de Hostinger</h1>
             <p><?= $escapar($dominio) ?></p>
@@ -205,7 +204,7 @@ include ROOT_PATH . 'admin/menu.php';
                 <?php endif; ?>
             </form>
             <?php if ($error === '' && $total > 0): ?>
-                <a class="btn btn-outline-secondary" href="<?= $url(['exportar' => 'csv']) ?>"><i class="fas fa-download me-2" aria-hidden="true"></i>Exportar CSV</a>
+                <a class="btn btn-sm btn-outline-secondary" href="<?= $url(['exportar' => 'csv']) ?>">Exportar CSV</a>
             <?php endif; ?>
         </div>
 
@@ -223,30 +222,33 @@ include ROOT_PATH . 'admin/menu.php';
                     };
                 ?>
                     <li class="buzones-row">
-                        <div class="buzones-address">
-                            <span class="buzones-row-icon" aria-hidden="true"><i class="fas fa-envelope"></i></span>
-                            <strong><?= $escapar($buzon['address']) ?></strong>
+                        <div class="buzones-identidad">
+                            <div class="buzones-address">
+                                <strong><?= $escapar($buzon['address']) ?></strong>
+                                <span class="buzones-status <?= $estado === 'active' ? 'is-active' : '' ?>"><?= $escapar($etiquetaEstado) ?></span>
+                            </div>
+                            <div class="buzones-people">
+                                <small>Personas asignadas</small>
+                                <span><?= $escapar($personasDelBuzon($buzon['id'])) ?></span>
+                                <?php if ($editar !== $buzon['id']): ?>
+                                    <a href="<?= $url(['pagina' => $pagina, 'editar' => $buzon['id']]) ?>#editar-asignacion">Editar asignación</a>
+                                <?php endif; ?>
+                            </div>
                         </div>
-                        <span class="buzones-status <?= $estado === 'active' ? 'is-active' : '' ?>"><?= $escapar($etiquetaEstado) ?></span>
-                        <div class="buzones-storage <?= $enAlerta ? 'is-warning' : '' ?>">
-                            <small>Espacio utilizado</small>
-                            <?php if ($espacio === null): ?>
-                                <span>Sin datos</span>
-                            <?php else: ?>
-                                <span><?= $escapar(describirEspacioBuzonHostinger($espacio)) ?></span>
-                                <meter min="0" max="100" value="<?= min(100, $espacio['porcentaje']) ?>" aria-label="Porcentaje de espacio utilizado"></meter>
-                            <?php endif; ?>
-                        </div>
-                        <div class="buzones-people">
-                            <small>Personas asignadas</small>
-                            <span><?= $escapar($personasDelBuzon($buzon['id'])) ?></span>
-                        </div>
-                        <div class="buzones-action">
-                            <a class="btn btn-sm btn-outline-danger" href="<?= $escapar('limpieza_buzon.php?' . http_build_query(['id' => $buzon['id']])) ?>">Limpieza manual</a>
-                            <a class="btn btn-sm btn-outline-secondary" href="<?= $escapar('configurar_limpieza_buzon.php?' . http_build_query(['id' => $buzon['id']])) ?>">Programar limpieza</a>
-                            <?php if ($editar !== $buzon['id']): ?>
-                                <a class="btn btn-sm btn-outline-secondary" href="<?= $url(['pagina' => $pagina, 'editar' => $buzon['id']]) ?>#editar-asignacion"><i class="fas fa-user-edit me-1" aria-hidden="true"></i>Editar asignación</a>
-                            <?php endif; ?>
+                        <div class="buzones-controles">
+                            <div class="buzones-storage <?= $enAlerta ? 'is-warning' : '' ?>">
+                                <small>Espacio utilizado</small>
+                                <?php if ($espacio === null): ?>
+                                    <span>Sin datos</span>
+                                <?php else: ?>
+                                    <span><?= $escapar(describirEspacioBuzonHostinger($espacio)) ?></span>
+                                    <meter min="0" max="100" value="<?= min(100, $espacio['porcentaje']) ?>" aria-label="Porcentaje de espacio utilizado"></meter>
+                                <?php endif; ?>
+                            </div>
+                            <div class="buzones-action">
+                                <a class="btn btn-sm btn-light" href="<?= $escapar('limpieza_buzon.php?' . http_build_query(['id' => $buzon['id']])) ?>">Limpieza manual</a>
+                                <a class="btn btn-sm btn-outline-secondary" href="<?= $escapar('configurar_limpieza_buzon.php?' . http_build_query(['id' => $buzon['id']])) ?>">Programar limpieza</a>
+                            </div>
                         </div>
                             <?php if ($editar === $buzon['id']): ?>
                                 <form id="editar-asignacion" method="post" action="<?= $url(['pagina' => $pagina, 'editar' => $editar]) ?>#editar-asignacion" class="buzones-editor">
@@ -302,7 +304,7 @@ include ROOT_PATH . 'admin/menu.php';
                 <p class="buzones-empty">No hay buzones con limpieza automática configurada.</p>
             <?php endif; ?>
             <?php if ($reglasLimpieza !== []): ?>
-                <table class="table mb-0 buzones-limpieza-tabla" aria-labelledby="buzones-limpieza-titulo">
+                <table class="buzones-limpieza-tabla" aria-labelledby="buzones-limpieza-titulo">
                     <thead>
                         <tr>
                             <th scope="col">Correo</th>

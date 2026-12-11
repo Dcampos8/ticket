@@ -96,7 +96,7 @@ include ROOT_PATH . 'admin/menu.php';
             <h1>Limpieza automática</h1>
             <?php if ($direccion !== ''): ?><p><?= $escapar($direccion) ?></p><?php endif; ?>
         </div>
-        <a class="btn btn-outline-secondary buzones-config" href="limpieza_buzon.php<?= $escapar($url) ?>">Volver a limpieza manual</a>
+        <a class="btn btn-outline-secondary buzones-config" href="buzones.php">Volver a buzones</a>
     </header>
     <?php if ($error !== ''): ?>
         <p class="alert alert-danger" role="alert"><?= $escapar($error) ?></p>
