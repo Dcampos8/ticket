@@ -6,7 +6,13 @@
 
 .buzones-page:not(.buzones-resumen) { max-width: 1380px; }
 
-.buzones-resumen { padding-inline: 1rem; }
+html:has(.container.buzones-resumen) { scrollbar-gutter: stable both-edges; }
+
+.container.buzones-resumen {
+    width: 100%;
+    margin-inline: auto;
+    padding-inline: 1rem;
+}
 
 .buzones-hero {
     display: flex;
@@ -183,7 +189,7 @@
     box-shadow: none;
 }
 
-.buzones-resumen .buzones-panel { border-radius: 12px; box-shadow: none; }
+.buzones-resumen .buzones-panel { min-width: 0; border-radius: 12px; box-shadow: none; }
 .buzones-resumen .buzones-toolbar,
 .buzones-resumen .buzones-footer { background: #fff; }
 
@@ -225,5 +231,13 @@
 .buzones-resumen .buzones-limpieza-tabla tbody tr:last-child td { border-bottom: 0; }
 
 @media (min-width: 768px) {
-    .buzones-resumen .buzones-row { grid-template-columns: minmax(0, 1fr) minmax(0, 16rem); }
+    .buzones-resumen .buzones-row { grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); }
+}
+
+@media (min-width: 576px) and (max-width: 767.98px) {
+    .admin-shell > .container.buzones-resumen { max-width: 540px; }
+}
+
+@media (min-width: 768px) and (max-width: 991.98px) {
+    .admin-shell > .container.buzones-resumen { max-width: 720px; }
 }

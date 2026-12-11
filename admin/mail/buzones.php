@@ -304,7 +304,7 @@ include ROOT_PATH . 'admin/menu.php';
                 <p class="buzones-empty">No hay buzones con limpieza automática configurada.</p>
             <?php endif; ?>
             <?php if ($reglasLimpieza !== []): ?>
-                <table class="buzones-limpieza-tabla" aria-labelledby="buzones-limpieza-titulo">
+                <table class="unstyled-table buzones-limpieza-tabla" aria-labelledby="buzones-limpieza-titulo">
                     <thead>
                         <tr>
                             <th scope="col">Correo</th>
