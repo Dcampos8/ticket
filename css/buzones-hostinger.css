@@ -132,6 +132,31 @@
 .buzones-person input { flex: none; margin: 0; }
 .buzones-person:hover, .buzones-person:focus-within { border-color: #b7192d; }
 
+.buzones-limpieza { margin-top: 1.25rem; }
+
+.buzones-limpieza-tabla {
+    font-size: .875rem;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+}
+
+.buzones-limpieza-tabla th:first-child { width: 65%; }
+.buzones-limpieza-tabla > :last-child > :last-child > * { border-bottom: 0; }
+
+@media (min-width: 1050px) {
+    .buzones-resumen {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(18rem, 28%);
+        align-items: start;
+        column-gap: 1.25rem;
+    }
+
+    .buzones-resumen > :not(.buzones-panel) { grid-column: 1 / -1; }
+    .buzones-limpieza { margin-top: 0; }
+    .buzones-resumen .buzones-row { grid-template-columns: minmax(0, 1fr) auto minmax(9rem, .55fr); }
+    .buzones-resumen .buzones-action { grid-column: 2 / -1; justify-self: end; }
+}
+
 @media (max-width: 850px) {
     .buzones-row { grid-template-columns: minmax(0, 1fr) auto; }
 }

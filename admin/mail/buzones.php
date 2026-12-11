@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config.php';
 require_once ROOT_PATH . 'shared/permisos.php';
 require_once ROOT_PATH . 'shared/integration_settings.php';
 require_once ROOT_PATH . 'shared/hostinger_mail.php';
+require_once ROOT_PATH . 'shared/hostinger_limpieza.php';
 require_once ROOT_PATH . 'shared/security.php';
 
 if (!esSuperAdmin()) {
@@ -140,12 +141,42 @@ try {
     $error = $e->getMessage();
 }
 
+$reglasLimpieza = [];
+$direccionesLimpieza = array_column($buzones, 'address', 'id');
+$errorLimpieza = '';
+if (!$exportar) {
+    try {
+        require_once ROOT_PATH . 'backend/conexion.php';
+        $resultado = $conexion->query('SELECT buzon_id, activa, modo, valor FROM hostinger_limpieza_automatica');
+        if ($resultado === false) {
+            throw new RuntimeException();
+        }
+        $reglasLimpieza = $resultado->fetch_all(MYSQLI_ASSOC);
+    } catch (RuntimeException $e) {
+        $errorLimpieza = 'No se pudieron cargar las reglas de limpieza automática.';
+    }
+
+    if (array_diff(array_column($reglasLimpieza, 'buzon_id'), array_keys($direccionesLimpieza))) {
+        try {
+            $tokenAgentic = trim(obtenerConfiguracionIntegracion('HOSTINGER_AGENTIC_MAIL_TOKEN'));
+            $direccionesLimpieza += buzonesAgenticDelDominio($tokenAgentic, $dominio);
+        } catch (RuntimeException $e) {
+            $errorLimpieza = 'No se pudieron consultar algunas direcciones.';
+        }
+    }
+
+    usort($reglasLimpieza, static fn(array $a, array $b): int => strcasecmp(
+        $direccionesLimpieza[$a['buzon_id']] ?? $a['buzon_id'],
+        $direccionesLimpieza[$b['buzon_id']] ?? $b['buzon_id']
+    ));
+}
+
 $escapar = static fn(string $valor): string => htmlspecialchars($valor, ENT_QUOTES, 'UTF-8');
 $url = static fn(array $opciones): string => $escapar('?' . http_build_query(['q' => $busqueda] + $opciones));
 include ROOT_PATH . 'admin/menu.php';
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>css/buzones-hostinger.css?v=<?= filemtime(ROOT_PATH . 'css/buzones-hostinger.css') ?>">
-<main class="buzones-page">
+<main class="buzones-page buzones-resumen">
     <header class="buzones-hero">
         <span class="buzones-hero-icon" aria-hidden="true"><i class="fas fa-envelope"></i></span>
         <div>
@@ -259,4 +290,48 @@ include ROOT_PATH . 'admin/menu.php';
         </footer>
     <?php endif; ?>
     </section>
+    <?php if (!$exportar): ?>
+        <aside class="buzones-panel buzones-limpieza" aria-labelledby="buzones-limpieza-titulo">
+            <div class="buzones-toolbar">
+                <h2 id="buzones-limpieza-titulo" class="fs-6 fw-bold mb-0">Limpieza automática</h2>
+            </div>
+            <?php if ($errorLimpieza !== ''): ?>
+                <p class="buzones-empty"><?= $escapar($errorLimpieza) ?></p>
+            <?php elseif ($reglasLimpieza === []): ?>
+                <p class="buzones-empty">No hay buzones con limpieza automática configurada.</p>
+            <?php endif; ?>
+            <?php if ($reglasLimpieza !== []): ?>
+                <table class="table mb-0 buzones-limpieza-tabla" aria-labelledby="buzones-limpieza-titulo">
+                    <thead>
+                        <tr>
+                            <th scope="col">Correo</th>
+                            <th scope="col">Regla</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($reglasLimpieza as $regla):
+                            $buzonId = $regla['buzon_id'];
+                            $direccion = $direccionesLimpieza[$buzonId] ?? null;
+                            $valor = (int) $regla['valor'];
+                        ?>
+                            <tr>
+                                <td>
+                                    <?php if ($direccion !== null): ?>
+                                        <a href="<?= $escapar('configurar_limpieza_buzon.php?' . http_build_query(['id' => $buzonId])) ?>"><?= $escapar($direccion) ?></a>
+                                    <?php else: ?>
+                                        Dirección no disponible
+                                        <small class="d-block text-muted"><?= $escapar($buzonId) ?></small>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?= $regla['modo'] === 'ocupacion' ? 'Al llegar al ' . $valor . ' %' : 'Cada ' . $valor . ' h' ?>
+                                    <small class="d-block text-muted"><?= $regla['activa'] ? 'Activa' : 'Desactivada' ?></small>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+        </aside>
+    <?php endif; ?>
 </main>
