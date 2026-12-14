@@ -71,12 +71,14 @@ try {
             throw new RuntimeException('El buzón cambió desde la vista previa. Revisa los totales antes de confirmar de nuevo.');
         }
         $iniciado = true;
-        eliminarPlanLimpiezaBuzon($token, $plan, $eliminados);
+        eliminarPlanLimpiezaBuzon($token, $plan, $eliminados, [
+            'origen' => 'manual', 'id' => $id, 'direccion' => $direccion, 'corte' => $corte->format('Y-m-d'),
+        ]);
         try {
             $cuota = consultarAgenticMail($token, $rutaBuzon . '/quota');
             $espacioFinal = espacioCuotaAgenticMail($cuota['data'] ?? []);
         } catch (RuntimeException $e) {
-            // La consulta de cuota es independiente del resultado del borrado.
+            registrarLimpieza('error_cuota', ['id' => $id, 'detalle' => $e->getMessage()]);
         }
     } elseif ($total > 0 && $carpetasConError === []) {
         $nonce = bin2hex(random_bytes(32));
@@ -85,8 +87,14 @@ try {
         ];
     }
 } catch (RuntimeException $e) {
-    $error = $e->getMessage();
+    $error = $e instanceof mysqli_sql_exception ? 'Error de base de datos durante la limpieza.' : $e->getMessage();
 } finally {
+    registrarLimpieza($confirmar ? 'manual' : 'vista_previa', [
+        'id' => substr($id, 0, 191), 'direccion' => $direccion, 'corte' => $corte->format('Y-m-d'),
+        'previstos' => $total, 'eliminados' => $eliminados, 'cuota_final' => $espacioFinal,
+        'errores_carpetas' => $carpetasConError,
+        'error' => $error,
+    ]);
     if ($bloqueo) {
         bloquearLimpiezaBuzon($conexion, $id, false);
     }

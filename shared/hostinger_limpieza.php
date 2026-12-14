@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/log_limpieza.php';
 
 function buzonesAgenticDelDominio(string $token, string $dominio): array
 {
@@ -31,12 +32,18 @@ function bloquearLimpiezaBuzon(mysqli $conexion, string $id, bool $adquirir): bo
     return (int) ($stmt->get_result()->fetch_row()[0] ?? 0) === 1;
 }
 
-function eliminarPlanLimpiezaBuzon(string $token, array $plan, int &$eliminados): void
+function eliminarPlanLimpiezaBuzon(string $token, array $plan, int &$eliminados, array $contexto): void
 {
-    foreach ($plan as $carpeta) {
+    registrarLimpieza('inicio_borrado', $contexto + [
+        'previstos' => array_map(static fn($carpeta) => count($carpeta['uids']), $plan),
+    ]);
+    foreach ($plan as $nombre => $carpeta) {
         foreach (array_chunk(array_keys($carpeta['uids']), 100) as $lote) {
             consultarAgenticMail($token, $carpeta['mensajes'] . '/delete', [], ['uids' => $lote]);
             $eliminados += count($lote);
+            registrarLimpieza('lote_confirmado', $contexto + [
+                'carpeta' => $nombre, 'cantidad' => count($lote), 'acumulado' => $eliminados,
+            ]);
         }
     }
 }

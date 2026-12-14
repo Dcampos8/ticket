@@ -71,6 +71,7 @@ try {
             );
             $stmt->execute([$id, (int) $activa, $modo, $valor, $ahora, (int) $activa, $modo, $valor, $ahora]);
         }
+        registrarLimpieza('regla_guardada', compact('id', 'activa', 'modo', 'valor'));
         header('Location: ' . $url . '&guardado=1', true, 303);
     }
 } catch (mysqli_sql_exception $e) {
@@ -78,6 +79,9 @@ try {
 } catch (RuntimeException $e) {
     $error = $e->getMessage();
 } finally {
+    if (!empty($guardar) && $error !== '') {
+        registrarLimpieza('error_regla', ['id' => $id, 'detalle' => $error]);
+    }
     if ($bloqueo) {
         bloquearLimpiezaBuzon($conexion, $id, false);
     }

@@ -70,6 +70,10 @@ La limpieza automática empieza desactivada en todos los buzones. Aplica `sql/mi
 */15 * * * * /usr/bin/php /ruta/ticket/admin/mail/ejecutar_limpieza_automatica.php
 ```
 
+Las vistas previas, limpiezas manuales y automáticas, cambios de regla y limpiezas IMAP generan eventos JSON en `logs/limpieza-AAAA-MM.log` (UTC). Filtra por `ejecucion` para reunir los eventos de una petición o corrida y por `id` para identificar el buzón de Agentic Mail. Cada lote confirmado indica la cantidad y el acumulado del buzón.
+
+Permite escritura en `logs/` a PHP y al cron. Apache bloquea el acceso web mediante `logs/.htaccess`. En otros servidores bloquea esa ruta antes de publicar. Si falla la escritura se usa el log de errores de PHP. Los archivos incluyen direcciones y nombres de carpetas. Restringe su lectura y elimina los meses que ya no necesites conservar.
+
 En **Buzones → Limpiar espacio → Limpieza automática**, elige el buzón, guarda su regla y activa el interruptor cuando quieras comenzar. Por intervalo, la primera revisión de limpieza vence al transcurrir las horas elegidas desde la activación. Por ocupación, se consulta la cuota de Hostinger y se limpia al alcanzar el porcentaje elegido. Si el buzón sigue sobre ese porcentaje, se vuelve a intentar después de 24 horas. Una revisión que detecta una caída por debajo del porcentaje habilita una nueva limpieza al volver a alcanzarlo.
 
 Las dos modalidades eliminan permanentemente solo los mensajes de fechas anteriores a hoy y los dos días previos en todas las carpetas. El corte se calcula en hora de Ciudad de México. Desactiva el interruptor del buzón para detener sus próximas ejecuciones.

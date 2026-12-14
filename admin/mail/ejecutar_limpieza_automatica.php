@@ -14,6 +14,7 @@ require_once __DIR__ . '/../../shared/hostinger_limpieza.php';
 $fallo = false;
 try {
     $reglas = $conexion->query('SELECT buzon_id FROM hostinger_limpieza_automatica WHERE activa = 1')->fetch_all(MYSQLI_ASSOC);
+    registrarLimpieza('revision_automatica', ['reglas' => count($reglas)]);
     if ($reglas === []) {
         exit(0);
     }
@@ -23,20 +24,25 @@ try {
     $actualizar = $conexion->prepare('UPDATE hostinger_limpieza_automatica SET ultima_revision = ? WHERE buzon_id = ?');
     foreach ($reglas as ['buzon_id' => $id]) {
         $direccion = $buzones[$id] ?? null;
+        $contexto = ['origen' => 'automatica', 'id' => $id, 'direccion' => $direccion];
         if ($direccion === null) {
+            registrarLimpieza('sin_acceso', $contexto);
             fwrite(STDERR, "La regla del buzón {$id} no tiene acceso mediante Agentic Mail.\n");
             $fallo = true;
             continue;
         }
         if (!bloquearLimpiezaBuzon($conexion, $id, true)) {
+            registrarLimpieza('buzon_bloqueado', $contexto);
             continue;
         }
         $eliminados = 0;
         try {
             $regla = configuracionLimpiezaBuzon($conexion, $id);
             if (empty($regla['activa'])) {
+                registrarLimpieza('regla_inactiva', $contexto);
                 continue;
             }
+            $contexto += ['modo' => $regla['modo'], 'valor' => $regla['valor']];
 
             $ruta = 'mailboxes/' . $id;
             $ocupacion = null;
@@ -47,20 +53,25 @@ try {
                     throw new RuntimeException('No hay una cuota de almacenamiento disponible.');
                 }
                 $ocupacion = $espacio['porcentaje'];
+                $contexto['ocupacion'] = $ocupacion;
                 if ($ocupacion < (int) $regla['valor'] && $regla['ultima_revision'] !== null) {
                     $actualizar->execute([null, $id]);
                 }
             }
             if (!limpiezaAutomaticaPendiente($regla, time(), $ocupacion)) {
+                registrarLimpieza('sin_limpieza_pendiente', $contexto);
                 continue;
             }
 
-            $plan = planLimpiezaBuzon($token, $ruta, fechaCorteLimpiezaBuzon()->format('Y-m-d'));
-            eliminarPlanLimpiezaBuzon($token, $plan, $eliminados);
+            $contexto['corte'] = fechaCorteLimpiezaBuzon()->format('Y-m-d');
+            $plan = planLimpiezaBuzon($token, $ruta, $contexto['corte']);
+            eliminarPlanLimpiezaBuzon($token, $plan, $eliminados, $contexto);
             $actualizar->execute([time(), $id]);
+            registrarLimpieza('completada', $contexto + compact('eliminados'));
             fwrite(STDOUT, "{$direccion}: {$eliminados} mensajes eliminados.\n");
         } catch (RuntimeException $e) {
             $detalle = $e instanceof mysqli_sql_exception ? 'No se pudo actualizar el estado de la regla.' : $e->getMessage();
+            registrarLimpieza('error_automatico', $contexto + compact('detalle', 'eliminados'));
             fwrite(STDERR, "{$direccion}: {$detalle} Eliminaciones confirmadas: {$eliminados}.\n");
             $fallo = true;
         } finally {
@@ -68,9 +79,11 @@ try {
         }
     }
 } catch (mysqli_sql_exception $e) {
+    registrarLimpieza('error_bd_automatica');
     fwrite(STDERR, "No se pudo consultar la configuración de limpieza. Verifica la migración y la conexión.\n");
     $fallo = true;
 } catch (RuntimeException $e) {
+    registrarLimpieza('error_revision', ['detalle' => $e->getMessage()]);
     fwrite(STDERR, $e->getMessage() . "\n");
     $fallo = true;
 }
