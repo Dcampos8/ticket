@@ -7,14 +7,23 @@ include(ROOT_PATH . 'admin/menu.php');
 
 // 1. Procesar la actualización de baja
 if (isset($_POST['registrar_baja'])) {
-    $id = intval($_POST['id_registro']);
-    $f_baja = $_POST['fecha_baja'];
-    $o_baja = $_POST['obs_baja'];
+    $id = filter_var($_POST['id_registro'] ?? null, FILTER_VALIDATE_INT);
+    $f_baja = $_POST['fecha_baja'] ?? '';
+    $o_baja = $_POST['obs_baja'] ?? '';
 
-    $stmt = mysqli_prepare($conexion, "UPDATE checklist_entregas SET fecha_baja = ?, obs_baja = ? WHERE id = ?");
-    mysqli_stmt_bind_param($stmt, "ssi", $f_baja, $o_baja, $id);
-    mysqli_stmt_execute($stmt);
-    echo "<script>window.location='h_entregas_datos.php';</script>";
+    if (!$id || $id < 1 || !is_string($o_baja) || !is_string($f_baja)
+        || !preg_match('/^([1-9]\d{3})-(\d{2})-(\d{2})$/D', $f_baja, $partes)
+        || !checkdate($partes[2], $partes[3], $partes[1])) {
+        $errorBaja = 'Revisa los datos de la baja e indica una fecha válida.';
+    } else {
+        $stmt = mysqli_prepare($conexion, "UPDATE checklist_entregas SET fecha_baja = ?, obs_baja = ? WHERE id = ?");
+        mysqli_stmt_bind_param($stmt, "ssi", $f_baja, $o_baja, $id);
+        if (mysqli_stmt_execute($stmt)) {
+            echo "<script>window.location.replace('h_entregas_datos.php');</script>";
+            exit;
+        }
+        $errorBaja = 'No se pudo guardar la baja.';
+    }
 }
 
 // 2. Procesar la Edición COMPLETA de Datos
@@ -101,10 +110,11 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : '/' ?>css/pages/admin__usuarios__entregas__h_entregas_datos.css?v=<?= filemtime(__DIR__ . '/../../../css/pages/admin__usuarios__entregas__h_entregas_datos.css') ?>">
 <link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : '/' ?>css/brand.css?v=<?= filemtime(__DIR__ . '/../../../css/brand.css') ?>">
-<div class="container py-4">
+<div id="activos" class="container py-4">
+    <?php if (isset($errorBaja)): ?><div class="alert alert-danger" role="alert"><?= $errorBaja ?></div><?php endif; ?>
     <div class="card shadow border-0" style="border-radius: 12px; overflow: hidden;">
-        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center p-3">
-            <h5 class="mb-0 fw-bold"><i class="bi bi-laptop me-2"></i>CONTROL DE ACTIVOS TI</h5>
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2 p-3">
+            <h5 class="mb-0 fw-bold"><i class="bi bi-laptop me-2"></i>Control de activos TI</h5>
             <a href="entrega_recursos.php" class="btn btn-sm btn-success fw-bold px-3"><i class="bi bi-plus-lg"></i> Nueva Entrega</a>
         </div>
         <div class="card-body p-0">
@@ -127,33 +137,43 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
                             <td><?php echo $row['fecha_baja'] ? date('d/m/Y', strtotime($row['fecha_baja'])) : '<span class="text-muted italic">Pendiente</span>'; ?></td>
                             <td>
                                 <?php if(!$row['fecha_baja']): ?>
-                                    <span class="badge bg-primary px-2.5 py-1.5">Activo</span>
+                                    <span class="badge estado-activo">Activo</span>
                                 <?php else: ?>
-                                    <span class="badge bg-secondary px-2.5 py-1.5">Finalizado</span>
+                                    <span class="badge estado-finalizado">Finalizado</span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-center pe-4">
-                                <?php if(!$row['fecha_baja']): ?>
-                                    <button class="btn btn-sm btn-warning fw-semibold" onclick="abrirModalBaja(<?php echo $row['id']; ?>, '<?php echo htmlspecialchars($row['colaborador_nom'], ENT_QUOTES); ?>')">
-                                        <i class="bi bi-box-arrow-in-down"></i> Baja
-                                    </button>
-                                <?php else: ?>
-                                    <a href="imprimir_baja.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-info text-white">
-                                        <i class="bi bi-file-earmark-pdf"></i> Imprimir Baja
+                                <div class="acciones">
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                        data-id="<?= (int)$row['id'] ?>"
+                                        data-nombre="<?= htmlspecialchars($row['colaborador_nom'], ENT_QUOTES) ?>"
+                                        data-fecha="<?= htmlspecialchars(substr($row['fecha_baja'] ?? '', 0, 10), ENT_QUOTES) ?>"
+                                        data-obs="<?= htmlspecialchars($row['obs_baja'] ?? '', ENT_QUOTES) ?>"
+                                        onclick="abrirModalBaja(this.dataset)">
+                                    <?php if ($row['fecha_baja']): ?>
+                                        <i class="bi bi-pencil"></i> Editar baja
+                                    <?php else: ?>
+                                        <i class="bi bi-box-arrow-in-down"></i> Registrar baja
+                                    <?php endif; ?>
+                                </button>
+                                <?php if ($row['fecha_baja']): ?>
+                                    <a href="imprimir_baja.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-dark" title="Imprimir baja">
+                                        <i class="bi bi-printer"></i> Baja
                                     </a>
                                 <?php endif; ?>
                                 
-                                <a href="imprimir_acuse.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-dark" title="Imprimir Acuse">
+                                <a href="imprimir_acuse.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-dark" title="Imprimir alta">
                                     <i class="bi bi-printer"></i> Alta
                                 </a>
 
-                                <button class="btn btn-sm btn-outline-primary" onclick='abrirModalEditar(<?php echo json_encode($row); ?>)' title="Editar Todos los Datos">
-                                    <i class="bi bi-pencil-square"></i>
+                                <button class="btn btn-sm btn-outline-secondary" onclick='abrirModalEditar(<?php echo json_encode($row, JSON_HEX_APOS | JSON_HEX_TAG); ?>)' title="Editar alta">
+                                    <i class="bi bi-pencil-square"></i> Editar alta
                                 </button>
 
                                 <a href="h_entregas_datos.php?eliminar=<?php echo $row['id']; ?>" class="btn btn-sm btn-outline-danger" onclick="return confirm('¿Estás seguro de que deseas eliminar este registro permanentemente?');" title="Eliminar Registro">
                                     <i class="bi bi-trash"></i>
                                 </a>
+                                </div>
                             </td>
                         </tr>
                         <?php endwhile; ?>
@@ -165,23 +185,23 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
 </div>
 
 <!-- MODAL REGISTRAR BAJA -->
-<div class="modal fade" id="modalBaja" tabindex="-1">
+<div class="modal fade" id="modalBaja" aria-labelledby="tituloBaja" tabindex="-1">
     <div class="modal-dialog">
         <form class="modal-content" method="POST">
             <div class="modal-header bg-warning text-dark">
-                <h5 class="modal-title fw-bold"><i class="bi bi-box-arrow-in-down me-2"></i>Registrar Devolución de Equipo</h5>
+                <h5 class="modal-title fw-bold"><i class="bi bi-box-arrow-in-down me-2"></i><span id="tituloBaja">Registrar baja</span></h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <input type="hidden" name="id_registro" id="id_registro">
                 <p class="fs-5">Colaborador: <strong id="nom_colaborador"></strong></p>
                 <div class="mb-3">
-                    <label class="form-label small fw-bold text-uppercase">Fecha de Devolución</label>
-                    <input type="date" name="fecha_baja" class="form-control" required value="<?php echo date('Y-m-d'); ?>">
+                    <label class="form-label small fw-bold" for="fecha_baja">Fecha de devolución</label>
+                    <input type="date" id="fecha_baja" name="fecha_baja" class="form-control" required value="<?php echo date('Y-m-d'); ?>">
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small fw-bold text-uppercase">Observaciones de Entrega / Estado</label>
-                    <textarea name="obs_baja" class="form-control" rows="3" placeholder="¿En qué condiciones regresa el equipo?"></textarea>
+                    <label class="form-label small fw-bold" for="obs_baja">Observaciones sobre la devolución</label>
+                    <textarea id="obs_baja" name="obs_baja" class="form-control" rows="3" placeholder="¿En qué condiciones regresa el equipo?"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
@@ -347,10 +367,16 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
 </div>
 
 <script>
-function abrirModalBaja(id, nombre) {
+function abrirModalBaja({id, nombre, fecha, obs}) {
+    const modal = document.getElementById('modalBaja');
+    const campoFecha = document.getElementById('fecha_baja');
     document.getElementById('id_registro').value = id;
-    document.getElementById('nom_colaborador').innerText = nombre;
-    new bootstrap.Modal(document.getElementById('modalBaja')).show();
+    document.getElementById('nom_colaborador').textContent = nombre;
+    document.getElementById('tituloBaja').textContent = fecha ? 'Editar baja' : 'Registrar baja';
+    campoFecha.value = fecha || campoFecha.defaultValue;
+    document.getElementById('obs_baja').value = fecha ? obs : '';
+    modal.querySelector('[name="registrar_baja"]').textContent = fecha ? 'Guardar cambios' : 'Guardar baja';
+    bootstrap.Modal.getOrCreateInstance(modal).show();
 }
 
 function abrirModalEditar(datos) {
