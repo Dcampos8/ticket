@@ -112,39 +112,52 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
 <link rel="stylesheet" href="<?= defined('BASE_URL') ? BASE_URL : '/' ?>css/brand.css?v=<?= filemtime(__DIR__ . '/../../../css/brand.css') ?>">
 <div id="activos" class="container py-4">
     <?php if (isset($errorBaja)): ?><div class="alert alert-danger" role="alert"><?= $errorBaja ?></div><?php endif; ?>
-    <div class="card shadow border-0" style="border-radius: 12px; overflow: hidden;">
-        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center flex-wrap gap-2 p-3">
-            <h5 class="mb-0 fw-bold"><i class="bi bi-laptop me-2"></i>Control de activos TI</h5>
-            <a href="entrega_recursos.php" class="btn btn-sm btn-success fw-bold px-3"><i class="bi bi-plus-lg"></i> Nueva Entrega</a>
+    <header class="asset-top">
+        <div>
+            <h1><i class="bi bi-laptop"></i> Control de activos TI</h1>
+            <p>Entregas y devoluciones de equipo por colaborador</p>
         </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th class="ps-4">Colaborador</th>
-                            <th>Entrega (Alta)</th>
-                            <th>Devolución (Baja)</th>
-                            <th>Estado</th>
-                            <th class="text-center pe-4">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
+        <a href="entrega_recursos.php" class="new-asset"><i class="bi bi-plus-lg"></i> Nueva entrega</a>
+    </header>
+    <section class="asset-panel" aria-label="Entregas">
+        <div class="asset-toolbar">
+            <div class="asset-filters" role="group" aria-label="Filtrar por estado">
+                <?php foreach (['todos' => 'Todos', 'activo' => 'Activos', 'finalizado' => 'Finalizados'] as $valor => $etiqueta): ?>
+                    <button type="button" data-filter="<?= $valor ?>" aria-pressed="<?= $valor === 'todos' ? 'true' : 'false' ?>">
+                        <?= $etiqueta ?> <span></span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+            <label class="asset-search">
+                <i class="bi bi-search"></i>
+                <input type="search" placeholder="Buscar colaborador o nómina" aria-label="Buscar colaborador o nómina">
+            </label>
+        </div>
+        <table class="unstyled-table">
+            <thead>
+                <tr>
+                    <th>Colaborador</th>
+                    <th>Entrega</th>
+                    <th>Devolución</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
                         <?php while($row = mysqli_fetch_assoc($resultado)): ?>
-                        <tr>
-                            <td class="ps-4"><strong><?php echo htmlspecialchars($row['colaborador_nom']); ?></strong></td>
-                            <td><?php echo $row['fecha_evento'] ? date('d/m/Y', strtotime($row['fecha_evento'])) : '—'; ?></td>
-                            <td><?php echo $row['fecha_baja'] ? date('d/m/Y', strtotime($row['fecha_baja'])) : '<span class="text-muted italic">Pendiente</span>'; ?></td>
+                        <tr data-status="<?= $row['fecha_baja'] ? 'finalizado' : 'activo' ?>">
                             <td>
-                                <?php if(!$row['fecha_baja']): ?>
-                                    <span class="badge estado-activo">Activo</span>
-                                <?php else: ?>
-                                    <span class="badge estado-finalizado">Finalizado</span>
+                                <strong><?= htmlspecialchars($row['colaborador_nom']) ?></strong>
+                                <?php if (strlen($row['num_nomina'] ?? '')): ?>
+                                    <small>Nómina <?= htmlspecialchars($row['num_nomina']) ?></small>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-center pe-4">
+                            <td data-label="Entrega"><?= $row['fecha_evento'] ? date('d/m/Y', strtotime($row['fecha_evento'])) : '—' ?></td>
+                            <td data-label="Devolución"><?= $row['fecha_baja'] ? date('d/m/Y', strtotime($row['fecha_baja'])) : '<span class="pending">Pendiente</span>' ?></td>
+                            <td><span class="asset-state"><?= $row['fecha_baja'] ? 'Finalizado' : 'Activo' ?></span></td>
+                            <td>
                                 <div class="acciones">
-                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                <button type="button" class="asset-return"
                                         data-id="<?= (int)$row['id'] ?>"
                                         data-nombre="<?= htmlspecialchars($row['colaborador_nom'], ENT_QUOTES) ?>"
                                         data-fecha="<?= htmlspecialchars(substr($row['fecha_baja'] ?? '', 0, 10), ENT_QUOTES) ?>"
@@ -156,45 +169,46 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
                                         <i class="bi bi-box-arrow-in-down"></i> Registrar baja
                                     <?php endif; ?>
                                 </button>
-                                <?php if ($row['fecha_baja']): ?>
-                                    <a href="imprimir_baja.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-dark" title="Imprimir baja">
-                                        <i class="bi bi-printer"></i> Baja
-                                    </a>
-                                <?php endif; ?>
-                                
-                                <a href="imprimir_acuse.php?id=<?php echo $row['id']; ?>" target="_blank" class="btn btn-sm btn-dark" title="Imprimir alta">
-                                    <i class="bi bi-printer"></i> Alta
-                                </a>
-
-                                <button class="btn btn-sm btn-outline-secondary" onclick='abrirModalEditar(<?php echo json_encode($row, JSON_HEX_APOS | JSON_HEX_TAG); ?>)' title="Editar alta">
-                                    <i class="bi bi-pencil-square"></i> Editar alta
-                                </button>
-
-                                <a href="h_entregas_datos.php?eliminar=<?php echo $row['id']; ?>" class="btn btn-sm btn-outline-danger" onclick="return confirm('¿Estás seguro de que deseas eliminar este registro permanentemente?');" title="Eliminar Registro">
-                                    <i class="bi bi-trash"></i>
-                                </a>
+                                <details>
+                                    <summary aria-label="Más acciones" title="Más acciones"><i class="bi bi-three-dots"></i></summary>
+                                    <div class="asset-menu">
+                                        <button type="button" onclick='abrirModalEditar(<?= json_encode($row, JSON_HEX_APOS | JSON_HEX_TAG); ?>)'>
+                                            <i class="bi bi-pencil-square"></i> Editar alta
+                                        </button>
+                                        <a href="imprimir_acuse.php?id=<?= (int)$row['id'] ?>" target="_blank">
+                                            <i class="bi bi-printer"></i> Imprimir alta
+                                        </a>
+                                        <?php if ($row['fecha_baja']): ?>
+                                            <a href="imprimir_baja.php?id=<?= (int)$row['id'] ?>" target="_blank">
+                                                <i class="bi bi-printer"></i> Imprimir baja
+                                            </a>
+                                        <?php endif; ?>
+                                        <a class="asset-delete" href="?eliminar=<?= (int)$row['id'] ?>" onclick="return confirm('¿Eliminar este registro permanentemente?');">
+                                            <i class="bi bi-trash"></i> Eliminar registro
+                                        </a>
+                                    </div>
+                                </details>
                                 </div>
                             </td>
                         </tr>
                         <?php endwhile; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
+            </tbody>
+        </table>
+        <p id="asset-count" role="status"></p>
+    </section>
 </div>
 
 <!-- MODAL REGISTRAR BAJA -->
 <div class="modal fade" id="modalBaja" aria-labelledby="tituloBaja" tabindex="-1">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" method="POST">
-            <div class="modal-header bg-warning text-dark">
+            <div class="modal-header">
                 <h5 class="modal-title fw-bold"><i class="bi bi-box-arrow-in-down me-2"></i><span id="tituloBaja">Registrar baja</span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" aria-label="Cerrar" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <input type="hidden" name="id_registro" id="id_registro">
-                <p class="fs-5">Colaborador: <strong id="nom_colaborador"></strong></p>
+                <p class="asset-person">Colaborador: <strong id="nom_colaborador"></strong></p>
                 <div class="mb-3">
                     <label class="form-label small fw-bold" for="fecha_baja">Fecha de devolución</label>
                     <input type="date" id="fecha_baja" name="fecha_baja" class="form-control" required value="<?php echo date('Y-m-d'); ?>">
@@ -206,7 +220,7 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" name="registrar_baja" class="btn btn-warning fw-bold">Guardar Baja</button>
+                <button type="submit" name="registrar_baja" class="btn btn-primary fw-bold">Guardar Baja</button>
             </div>
         </form>
     </div>
@@ -214,11 +228,11 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
 
 <!-- MODAL EDITAR DATOS COMPLETO (PESTAÑAS) -->
 <div class="modal fade" id="modalEditar" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <form class="modal-content" method="POST">
-            <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square me-2"></i>Editar Registro Completo</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square me-2"></i>Editar alta</h5>
+                <button type="button" class="btn-close" aria-label="Cerrar" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <input type="hidden" name="id_registro_edit" id="edit_id_registro">
@@ -226,13 +240,13 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
                 <!-- Pestañas de Navegación -->
                 <ul class="nav nav-tabs mb-3" id="editTabs" role="tablist">
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link active fw-bold" id="general-tab" data-bs-toggle="tab" data-bs-target="#tab-general" type="button">1. Datos Generales</button>
+                        <button class="nav-link active fw-bold" id="general-tab" data-bs-toggle="tab" data-bs-target="#tab-general" type="button">Datos generales</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link fw-bold" id="credenciales-tab" data-bs-toggle="tab" data-bs-target="#tab-credenciales" type="button">2. Cuentas y Accesos</button>
+                        <button class="nav-link fw-bold" id="credenciales-tab" data-bs-toggle="tab" data-bs-target="#tab-credenciales" type="button">Cuentas y accesos</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link fw-bold" id="equipos-tab" data-bs-toggle="tab" data-bs-target="#tab-equipos" type="button">3. Periféricos</button>
+                        <button class="nav-link fw-bold" id="equipos-tab" data-bs-toggle="tab" data-bs-target="#tab-equipos" type="button">Periféricos</button>
                     </li>
                 </ul>
 
@@ -360,13 +374,59 @@ $resultado = mysqli_query($conexion, "SELECT * FROM checklist_entregas ORDER BY 
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" name="editar_registro" class="btn btn-primary fw-bold">Guardar Todos los Cambios</button>
+                <button type="submit" name="editar_registro" class="btn btn-primary fw-bold">Guardar cambios</button>
             </div>
         </form>
     </div>
 </div>
 
 <script>
+(() => {
+    const panel = document.getElementById('activos');
+    const search = panel.querySelector('input[type="search"]');
+    const filters = panel.querySelectorAll('[data-filter]');
+    const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const records = Array.from(panel.querySelectorAll('tr[data-status]'), row => ({
+        row, status: row.dataset.status, text: normalize(row.cells[0].textContent)
+    }));
+    let selected = 'todos';
+    function refresh() {
+        const query = normalize(search.value);
+        let count = 0;
+        for (const {row, status, text} of records) {
+            row.hidden = (selected !== 'todos' && status !== selected) || !text.includes(query);
+            if (!row.hidden) count++;
+        }
+        panel.querySelector('#asset-count').textContent = count
+            ? count + ' de ' + records.length + ' registros'
+            : records.length ? 'No se encontraron coincidencias.' : 'Aún no hay entregas.';
+    }
+    for (const button of filters) {
+        const key = button.dataset.filter;
+        button.querySelector('span').textContent = key === 'todos' ? records.length : records.filter(r => r.status === key).length;
+        button.onclick = () => {
+            selected = key;
+            filters.forEach(item => item.setAttribute('aria-pressed', item === button));
+            refresh();
+        };
+    }
+    search.addEventListener('input', refresh);
+    refresh();
+
+    document.addEventListener('click', event => {
+        panel.querySelectorAll('details[open]').forEach(menu => {
+            if (!menu.querySelector('summary').contains(event.target)) menu.open = false;
+        });
+    });
+    panel.addEventListener('keydown', event => {
+        const menu = event.target.closest('details[open]');
+        if (menu && event.key === 'Escape') {
+            menu.open = false;
+            menu.querySelector('summary').focus();
+        }
+    });
+})();
+
 function abrirModalBaja({id, nombre, fecha, obs}) {
     const modal = document.getElementById('modalBaja');
     const campoFecha = document.getElementById('fecha_baja');

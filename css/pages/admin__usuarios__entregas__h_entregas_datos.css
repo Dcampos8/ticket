@@ -1,29 +1,102 @@
-body { margin-top: 0; }
-
-#activos .card-header h5 { color: #fff !important; }
-#activos .table thead th {
-    background: #eef2f7 !important;
-    color: #334155 !important;
-    white-space: nowrap;
+#activos {
+    --ink: #202e43;
+    --muted: #64748b;
+    --line: #e3e8ef;
+    color: var(--ink);
+    padding-bottom: 8rem !important;
 }
-#activos .badge { padding: .4rem .65rem; border-radius: 1rem; }
-#activos .estado-activo { background: #dcfce7; color: #166534; }
-#activos .estado-finalizado { background: #e2e8f0; color: #334155; }
-#activos .acciones {
+#activos :is(.asset-top,.asset-toolbar,.asset-filters,.asset-search,.acciones,.new-asset,h1) {
     display: flex;
-    justify-content: center;
     align-items: center;
-    flex-wrap: wrap;
-    gap: .35rem;
-    min-width: 14rem;
+    gap: .6rem;
 }
-#activos .acciones .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: .3rem;
-    min-height: 32px;
-    white-space: nowrap;
+#activos :is(.asset-top,.asset-toolbar) { justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+#activos .asset-top { margin: .5rem 0 1.5rem; }
+#activos h1 { margin: 0; font-size: clamp(1.3rem,3vw,1.75rem); letter-spacing: -.035em; font-weight: 750; color: var(--ink) !important; }
+#activos h1 i { color: #c42132; }
+#activos .asset-top p { color: var(--muted); font-size: .92rem; margin: .35rem 0 0; }
+#activos .new-asset {
+    color: white !important;
+    background: #bf192a;
+    font-weight: 600;
+    font-size: .9rem;
+    padding: .7rem 1.1rem;
+    border-radius: 10px;
+    text-decoration: none;
 }
-#activos .acciones .btn-outline-secondary:not(:hover):not(:focus) { color: #334155; }
-#modalBaja .modal-header { background: #eef2f7 !important; }
+#activos .new-asset:hover { background: #a01423; }
+#activos .asset-panel {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 6px 22px #1c304409;
+}
+#activos .asset-toolbar { padding: 1.15rem; }
+#activos button, #activos summary { background: transparent; border: none; color: inherit; font-size: .85rem; font-weight: 600; }
+#activos .asset-filters { background: #f1f4f8; padding: 4px; border-radius: 10px; gap: 0; }
+#activos .asset-filters button { padding: .48rem .85rem; border-radius: 7px; color: #526075; }
+#activos .asset-filters span { font-size: .76rem; margin-left: .25rem; }
+#activos [aria-pressed="true"] { color: var(--ink) !important; background: white; box-shadow: 0 1px 4px #1a293528; }
+#activos [aria-pressed="true"] span { color: #be1831; }
+#activos .asset-search { margin: 0; padding: .6rem .85rem; border-radius: 10px; border: 1px solid #d8dfe8; color: var(--muted); }
+#activos .asset-search:focus-within { outline: 2px solid #627999; }
+#activos .asset-search input { border: 0; outline: none; box-shadow: none !important; width: 16rem; min-width: 0; font-size: .88rem; }
+#activos table { width: 100%; border-collapse: collapse; text-align: left; font-size: .89rem; }
+#activos th, #activos td { padding: .9rem 1.15rem; border-block: 1px solid var(--line); vertical-align: middle; }
+#activos th { color: #53637a; background: #f6f8fb; font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; }
+#activos th:last-child { text-align: right; }
+#activos tbody tr:hover { background: #f9fbfd; }
+#activos td { color: #41516a; font-variant-numeric: tabular-nums; }
+#activos td strong { font-size: .86rem; font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+#activos small { display: block; margin-top: .15rem; }
+#activos :is(small,.pending,#asset-count) { color: var(--muted); font-size: .81rem; }
+#activos .asset-state { display: inline-flex; align-items: center; gap: .4rem; border-radius: 20px; padding: .3rem .65rem; color: #526075; background: #eef2f7; font-size: .78rem; font-weight: 600; }
+#activos .asset-state::before { content: ""; height: 7px; width: 7px; border-radius: 50%; background: currentColor; }
+#activos [data-status="activo"] .asset-state { color: #087353; background: #e2f7ef; }
+#activos .acciones { justify-content: end; white-space: nowrap; }
+#activos .asset-return, #activos summary { border: 1px solid #d9e1ec; padding: .45rem .7rem; border-radius: 8px; }
+#activos .asset-return i { margin-right: .25rem; }
+#activos details { position: relative; }
+#activos summary { list-style: none; cursor: pointer; }
+#activos summary::-webkit-details-marker { display: none; }
+#activos .asset-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    padding: .35rem;
+    background: white;
+    border: 1px solid var(--line);
+    box-shadow: 0 8px 24px #18263920;
+    border-radius: 12px;
+    z-index: 5;
+}
+#activos tbody tr:nth-last-child(-n+2) .asset-menu { top: auto; bottom: calc(100% + 4px); }
+#activos .asset-menu > * { display: flex; gap: .65rem; align-items: center; width: 100%; padding: .6rem .8rem; border-radius: 7px; text-decoration: none; color: var(--ink); font-size: .86rem; font-weight: 500; }
+#activos .asset-menu .asset-delete { color: #bd1c30; border-top: 1px solid var(--line); }
+#activos :is(button,summary,.asset-menu a):hover { background: #eaf0f8; }
+#asset-count { margin: 0; padding: 1rem 1.15rem; }
+
+:is(#modalEditar,#modalBaja) .modal-content { border: none; border-radius: 16px; overflow: hidden; }
+:is(#modalEditar,#modalBaja) :is(.modal-header,.modal-body,.modal-footer) { padding: 1.25rem 1.5rem; }
+:is(#modalEditar,#modalBaja) .modal-footer { background: #f8fafc; padding-block: .75rem; }
+:is(#modalEditar,#modalBaja) .form-control { border-radius: 9px; border-color: #d7dee8; padding: .6rem .75rem; }
+:is(#modalEditar,#modalBaja) .form-label { text-transform: none !important; color: #445268; font-size: .85rem; }
+#modalBaja .asset-person { padding: .8rem; border-radius: 10px; background: #f1f5f9; font-size: .9rem; }
+#editTabs { gap: .3rem; border: 0; }
+#editTabs .nav-link { border: none; border-radius: 8px; font-size: .88rem; color: #58677c; }
+#editTabs .nav-link.active { background: #eaf0f8; color: #233a58; }
+
+@media (max-width: 991px) {
+    #activos .asset-search, #activos .asset-search input { width: 100%; }
+    #activos thead { display: none; }
+    #activos table, #activos tbody { display: block; }
+    #activos tbody tr:not([hidden]) { display: grid; grid-template-columns: 1fr auto; gap: .85rem; padding: 1rem; border-top: 1px solid var(--line); }
+    #activos td { padding: 0; border: none; }
+    #activos td:nth-child(4) { grid-area: 1 / 2; }
+    #activos td[data-label]::before { content: attr(data-label); display: block; font-size: .76rem; color: var(--muted); }
+    #activos td:last-child { grid-column: 1 / -1; }
+    #activos .asset-return { flex: 1; }
+    #activos .asset-filters { width: 100%; }
+    #activos .asset-filters button { flex: 1; font-size: .78rem; padding: .45rem .2rem; }
+    #activos .asset-filters span { display: block; margin: 0; }
+}
