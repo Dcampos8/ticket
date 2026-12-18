@@ -213,13 +213,13 @@ $errorLimpieza = '';
 if (!$exportar) {
     try {
         require_once ROOT_PATH . 'backend/conexion.php';
-        $resultado = $conexion->query('SELECT buzon_id, activa, modo, valor FROM hostinger_limpieza_automatica');
+        $resultado = $conexion->query('SELECT buzon_id, activa, modo, valor, dias_conservacion FROM hostinger_limpieza_automatica');
         if ($resultado === false) {
             throw new RuntimeException();
         }
         $reglasLimpieza = $resultado->fetch_all(MYSQLI_ASSOC);
     } catch (RuntimeException $e) {
-        $errorLimpieza = 'No se pudieron cargar las reglas de limpieza automática.';
+        $errorLimpieza = 'No se pudieron cargar las reglas. Verifica la migración de días de conservación.';
     }
 
     if (array_diff(array_column($reglasLimpieza, 'buzon_id'), array_keys($direccionesLimpieza))) {
@@ -436,6 +436,7 @@ include ROOT_PATH . 'admin/menu.php';
                             $direccion = $direccionesLimpieza[$buzonId] ?? null;
                             $partesDireccion = $direccion === null ? [] : explode('@', $direccion, 2);
                             $valor = (int) $regla['valor'];
+                            $dias = (int) $regla['dias_conservacion'];
                         ?>
                             <tr>
                                 <td>
@@ -448,6 +449,7 @@ include ROOT_PATH . 'admin/menu.php';
                                 </td>
                                 <td>
                                     <?= $regla['modo'] === 'ocupacion' ? 'Al llegar al ' . $valor . '&nbsp;%' : 'Cada ' . $valor . '&nbsp;h' ?>
+                                    <small class="d-block">Conserva <?= $dias === 1 ? 'solo hoy' : $dias . ' días' ?></small>
                                     <small class="d-block text-muted"><?= $regla['activa'] ? 'Activa' : 'Desactivada' ?></small>
                                 </td>
                             </tr>

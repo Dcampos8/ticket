@@ -48,6 +48,7 @@ try {
     }
 
     if ($guardar) {
+        $dias = validarDiasConservacionBuzon($_POST['dias_conservacion'] ?? null);
         $modo = $_POST['modo'] ?? '';
         if (!in_array($modo, ['intervalo', 'ocupacion'], true)) {
             throw new RuntimeException('Elige cómo se activa la limpieza.');
@@ -64,20 +65,28 @@ try {
             throw new RuntimeException('Hay una limpieza en curso. Vuelve a guardar cuando termine.');
         }
         $regla = configuracionLimpiezaBuzon($conexion, $id);
-        if ($regla === null || (bool) $regla['activa'] !== $activa || $regla['modo'] !== $modo || (int) $regla['valor'] !== $valor) {
+        $cambiaPrograma = $regla === null || (bool) $regla['activa'] !== $activa
+            || $regla['modo'] !== $modo || (int) $regla['valor'] !== $valor;
+        if ($cambiaPrograma) {
             $ahora = time();
             $stmt = $conexion->prepare(
-                'INSERT INTO hostinger_limpieza_automatica (buzon_id, activa, modo, valor, configurada_en)
-                 VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE activa = ?, modo = ?, valor = ?, configurada_en = ?, ultima_revision = NULL'
+                'INSERT INTO hostinger_limpieza_automatica (buzon_id, activa, modo, valor, configurada_en, dias_conservacion)
+                 VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE activa = ?, modo = ?, valor = ?, configurada_en = ?,
+                 dias_conservacion = ?, ultima_revision = NULL'
             );
-            $stmt->execute([$id, (int) $activa, $modo, $valor, $ahora, (int) $activa, $modo, $valor, $ahora]);
-            auditarCambioBuzon($conexion, 'limpieza', ($direccion ?: $id) . ($activa ? " · $modo $valor" : ' · desactivada'));
+            $stmt->execute([$id, (int) $activa, $modo, $valor, $ahora, $dias, (int) $activa, $modo, $valor, $ahora, $dias]);
+        } elseif ((int) ($regla['dias_conservacion'] ?? 0) !== $dias) {
+            $stmt = $conexion->prepare('UPDATE hostinger_limpieza_automatica SET dias_conservacion = ? WHERE buzon_id = ?');
+            $stmt->execute([$dias, $id]);
         }
-        registrarLimpieza('regla_guardada', compact('id', 'activa', 'modo', 'valor'));
+        if ($cambiaPrograma || (int) ($regla['dias_conservacion'] ?? 0) !== $dias) {
+            auditarCambioBuzon($conexion, 'limpieza', ($direccion ?: $id) . ($activa ? " · $modo $valor" : ' · desactivada') . " · días: $dias");
+        }
+        registrarLimpieza('regla_guardada', compact('id', 'activa', 'modo', 'valor', 'dias'));
         header('Location: ' . $url . '&guardado=1', true, 303);
     }
 } catch (mysqli_sql_exception $e) {
-    $error = 'No se pudo leer o guardar la regla. Verifica que la migración de limpieza automática esté aplicada.';
+    $error = 'No se pudo leer o guardar la regla. Verifica las migraciones de limpieza y días de conservación.';
 } catch (RuntimeException $e) {
     $error = $e->getMessage();
 } finally {
@@ -93,6 +102,7 @@ if (isset($guardar) && $guardar && $error === '') {
 }
 
 $modo = $regla['modo'] ?? 'intervalo';
+$diasGuardados = (int) ($regla['dias_conservacion'] ?? 3);
 include ROOT_PATH . 'admin/menu.php';
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>css/buzones-hostinger.css?v=<?= filemtime(ROOT_PATH . 'css/buzones-hostinger.css') ?>">
@@ -116,7 +126,33 @@ include ROOT_PATH . 'admin/menu.php';
                 <input class="form-check-input" type="checkbox" role="switch" name="activa" id="limpieza-activa" value="1" <?= !empty($regla['activa']) && $direccion !== '' ? 'checked' : '' ?>>
                 <label class="form-check-label" for="limpieza-activa">Activar la limpieza automática de este buzón</label>
             </div>
-            <p>Al activarla, se eliminan permanentemente los mensajes anteriores a hoy y los dos días previos en todas las carpetas.</p>
+            <div class="mb-4">
+                <label class="form-label fw-bold" for="dias-conservacion">Días de correo que se conservan</label>
+                <div class="input-group" style="max-width:14rem">
+                    <input class="form-control" type="number" id="dias-conservacion" name="dias_conservacion"
+                        min="1" max="<?= MAX_DIAS_CONSERVACION_BUZON ?>" required value="<?= $diasGuardados ?>"
+                        aria-describedby="ayuda-dias vista-corte">
+                    <span class="input-group-text">días</span>
+                </div>
+                <p id="ayuda-dias" class="form-text">Hoy cuenta como un día. Cada limpieza elimina permanentemente los mensajes anteriores al periodo elegido en todas las carpetas.</p>
+                <div id="vista-corte" class="alert alert-light border mb-0" aria-live="polite"></div>
+            </div>
+            <script>
+            (() => {
+                const campo = document.getElementById('dias-conservacion');
+                const vista = document.getElementById('vista-corte');
+                const hoy = Date.parse('<?= fechaCorteLimpiezaBuzon(1)->format('Y-m-d') ?>T00:00:00Z');
+                const formato = new Intl.DateTimeFormat('es-MX', {dateStyle: 'long', timeZone: 'UTC'});
+                function actualizarCorte() {
+                    vista.hidden = !campo.validity.valid;
+                    if (vista.hidden) return;
+                    const fecha = formato.format(hoy - (campo.valueAsNumber - 1) * 86400000);
+                    vista.textContent = 'Si la limpieza se ejecutara hoy, conservaría los correos desde el ' + fecha + ' inclusive (hora de Ciudad de México).';
+                }
+                campo.addEventListener('input', actualizarCorte);
+                actualizarCorte();
+            })();
+            </script>
             <fieldset class="row g-3 mb-3">
                 <legend class="h6">Cuándo limpiar</legend>
                 <div class="col-sm-6">

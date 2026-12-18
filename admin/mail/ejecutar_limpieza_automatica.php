@@ -42,7 +42,8 @@ try {
                 registrarLimpieza('regla_inactiva', $contexto);
                 continue;
             }
-            $contexto += ['modo' => $regla['modo'], 'valor' => $regla['valor']];
+            $dias = validarDiasConservacionBuzon($regla['dias_conservacion'] ?? null);
+            $contexto += ['modo' => $regla['modo'], 'valor' => $regla['valor'], 'dias_conservacion' => $dias];
 
             $ruta = 'mailboxes/' . $id;
             $ocupacion = null;
@@ -63,7 +64,7 @@ try {
                 continue;
             }
 
-            $contexto['corte'] = fechaCorteLimpiezaBuzon()->format('Y-m-d');
+            $contexto['corte'] = fechaCorteLimpiezaBuzon($dias)->format('Y-m-d');
             $plan = planLimpiezaBuzon($token, $ruta, $contexto['corte']);
             eliminarPlanLimpiezaBuzon($token, $plan, $eliminados, $contexto);
             $actualizar->execute([time(), $id]);

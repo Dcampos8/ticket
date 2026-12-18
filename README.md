@@ -104,7 +104,7 @@ Permite escritura en `logs/` a PHP y al cron. Apache bloquea el acceso web media
 
 En **Buzones → Limpiar espacio → Limpieza automática**, elige el buzón, guarda su regla y activa el interruptor cuando quieras comenzar. Por intervalo, la primera revisión de limpieza vence al transcurrir las horas elegidas desde la activación. Por ocupación, se consulta la cuota de Hostinger y se limpia al alcanzar el porcentaje elegido. Si el buzón sigue sobre ese porcentaje, se vuelve a intentar después de 24 horas. Una revisión que detecta una caída por debajo del porcentaje habilita una nueva limpieza al volver a alcanzarlo.
 
-Las dos modalidades eliminan permanentemente solo los mensajes de fechas anteriores a hoy y los dos días previos en todas las carpetas. El corte se calcula en hora de Ciudad de México. Desactiva el interruptor del buzón para detener sus próximas ejecuciones.
+Aplica también `sql/migrations/20261219_hostinger_dias_conservacion.sql` después de la migración de limpieza automática. Las reglas nuevas y las existentes conservan inicialmente 3 días. Desde **Programar limpieza** puedes elegir de 1 a 3650 días por buzón, contando hoy en hora de Ciudad de México. Cambiar solo los días conserva el calendario de ejecución. Tanto por intervalo como por ocupación, cada ejecución elimina permanentemente los mensajes anteriores al periodo elegido en todas las carpetas. La limpieza manual mantiene su propio corte de 3 días.
 
 ### Sincronización de usuarios desde SQL Server
 

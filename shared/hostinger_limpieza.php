@@ -27,9 +27,25 @@ function buzonesAgenticDelDominio(string $token, string $dominio): array
     return $buzones;
 }
 
-function fechaCorteLimpiezaBuzon(): DateTimeImmutable
+const MAX_DIAS_CONSERVACION_BUZON = 3650;
+
+function validarDiasConservacionBuzon(mixed $entrada): int
 {
-    return new DateTimeImmutable('today -2 days', new DateTimeZone('America/Mexico_City'));
+    $dias = is_string($entrada) || is_int($entrada)
+        ? filter_var($entrada, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => MAX_DIAS_CONSERVACION_BUZON]])
+        : false;
+    if ($dias === false) {
+        throw new RuntimeException('Indica de 1 a ' . MAX_DIAS_CONSERVACION_BUZON . ' días de conservación.');
+    }
+    return $dias;
+}
+
+function fechaCorteLimpiezaBuzon(int $dias = 3, ?DateTimeImmutable $ahora = null): DateTimeImmutable
+{
+    $zona = new DateTimeZone('America/Mexico_City');
+    $hoy = ($ahora ?? new DateTimeImmutable())->setTimezone($zona)->setTime(0, 0);
+    $anteriores = validarDiasConservacionBuzon($dias) - 1;
+    return $hoy->sub(new DateInterval("P{$anteriores}D"));
 }
 
 function bloquearLimpiezaBuzon(mysqli $conexion, string $id, bool $adquirir): bool
