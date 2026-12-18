@@ -230,12 +230,43 @@ include ROOT_PATH . 'admin/menu.php';
                 <tbody>
                 <?php foreach ($filas as $fila): ?><tr>
                     <?php foreach ($fila as $col => $valor): ?>
-                        <td style="max-width:32rem;overflow-wrap:anywhere;white-space:pre-line"><?php if ($col === 'Correo'): ?><a href="buzones.php?q=<?= rawurlencode($valor) ?>"><?= $esc($valor) ?></a><?php else: ?><?= $valor === '' ? '—' : $esc($valor) ?><?php endif; ?></td>
+                        <td style="max-width:32rem;overflow-wrap:anywhere">
+                            <?php if ($col === 'Respuesta del servidor' && trim($valor) !== ''): ?>
+                                <button type="button" class="btn btn-sm btn-outline-primary text-nowrap"
+                                    data-bs-toggle="modal" data-bs-target="#respuestaServidor"
+                                    data-respuesta="<?= $esc($valor) ?>">Ver respuesta</button>
+                            <?php elseif ($col === 'Correo'): ?>
+                                <a href="buzones.php?q=<?= rawurlencode($valor) ?>"><?= $esc($valor) ?></a>
+                            <?php else: ?>
+                                <span style="white-space:pre-line"><?= trim((string) $valor) === '' ? '—' : $esc($valor) ?></span>
+                            <?php endif; ?>
+                        </td>
                     <?php endforeach; ?>
                 </tr><?php endforeach; ?>
                 </tbody>
             </table>
         </div>
+        <?php if ($entregas): ?>
+        <div class="modal fade" id="respuestaServidor" tabindex="-1" aria-labelledby="tituloRespuestaServidor" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="tituloRespuestaServidor">Respuesta del servidor</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body font-monospace small" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <script>
+        document.getElementById('respuestaServidor').addEventListener('show.bs.modal', event => {
+            event.currentTarget.querySelector('.modal-body').textContent = event.relatedTarget.dataset.respuesta;
+        });
+        </script>
+        <?php endif; ?>
     <?php elseif (!in_array($tipo,['riesgo','inactivos'],true) || $leer('analizar') === '1'): ?>
         <p class="alert alert-light">No hay registros para esta consulta.</p>
     <?php endif; ?>
