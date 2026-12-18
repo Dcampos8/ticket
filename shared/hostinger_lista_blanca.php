@@ -82,7 +82,7 @@ function leerPaginasListaBlanca(string $token, string $ruta, array $opciones = [
     }
 }
 
-function recuperarSpamPermitido(string $token, string $id, array $lista, array $negra = [], ?callable $registrar = null): int
+function carpetasSpamHostinger(string $token, string $id): array
 {
     $base = 'mailboxes/' . $id . '/folders';
     $especiales = $alternativas = [];
@@ -99,8 +99,30 @@ function recuperarSpamPermitido(string $token, string $id, array $lista, array $
         }
     }
 
+    return $especiales ?: $alternativas;
+}
+
+function estadoRemitenteSpam(string $correo, array $blanca, array $negra): string
+{
+    $correo = strtolower(trim($correo));
+    if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+        return 'Sin dirección válida';
+    }
+    $dominio = substr($correo, strrpos($correo, '@') + 1);
+    if (isset($blanca[$correo]) || isset($blanca[$dominio])) {
+        return 'En lista blanca';
+    }
+    if (isset($negra[$correo]) || isset($negra[$dominio])) {
+        return 'En lista negra';
+    }
+    return '';
+}
+
+function recuperarSpamPermitido(string $token, string $id, array $lista, array $negra = [], ?callable $registrar = null): int
+{
+    $base = 'mailboxes/' . $id . '/folders';
     $movidos = 0;
-    $spam = $especiales ?: $alternativas;
+    $spam = carpetasSpamHostinger($token, $id);
     $tareas = [];
     if ($lista) {
         foreach (array_keys(array_filter($spam)) as $origen) {

@@ -7,6 +7,7 @@ require_once ROOT_PATH . 'shared/hostinger_mail.php';
 require_once ROOT_PATH . 'shared/hostinger_admin.php';
 require_once ROOT_PATH . 'shared/hostinger_actividad.php';
 require_once ROOT_PATH . 'shared/hostinger_lista_blanca.php';
+require_once ROOT_PATH . 'shared/hostinger_limpieza.php';
 if (!esSuperAdmin()) {
     http_response_code(403);
     exit;
@@ -15,7 +16,7 @@ header('Cache-Control: private, no-store');
 require_once ROOT_PATH . 'backend/conexion.php';
 $esc = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $leer = static fn($k) => is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
-$tipos = REGISTROS_CORREO + ['auditoria'=>'Historial interno', 'resumen'=>'Estadísticas', 'uso'=>'Almacenamiento',
+$tipos = REGISTROS_CORREO + ['spam'=>'Revisar Spam', 'auditoria'=>'Historial interno', 'resumen'=>'Estadísticas', 'uso'=>'Almacenamiento',
     'movimientos'=>'Movimientos de Spam', 'inactivos'=>'Sin accesos', 'riesgo'=>'Intentos fallidos', 'negra'=>'Lista negra'];
 $tipo = isset($tipos[$leer('tipo')]) ? $leer('tipo') : 'access';
 $cuenta = $leer('account');
@@ -31,14 +32,25 @@ $nota = '';
 $csrf = asegurarTokenCsrf();
 $remotos = isset(REGISTROS_CORREO[$tipo]);
 $entregas = in_array($tipo, ['inbound','outbound'], true);
+$desdeSpam = in_array($tipo, ['inbound','spam'], true);
+$buzonesSpam = [];
+$avisoSpam = $_SESSION['aviso_spam'] ?? '';
+unset($_SESSION['aviso_spam']);
 try {
+    if ($desdeSpam) {
+        $blanca = listaBlancaHostinger($conexion);
+        $negra = array_flip(array_column($conexion->query('SELECT remitente FROM hostinger_lista_negra')->fetch_all(MYSQLI_ASSOC), 'remitente'));
+    }
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        if ($tipo !== 'negra' || !validarTokenCsrf()) {
+        if ((!$desdeSpam && $tipo !== 'negra') || !validarTokenCsrf()) {
             http_response_code(403);
             exit('Solicitud inválida.');
         }
         $valor = normalizarRemitentePermitido(is_string($_POST['remitente'] ?? null) ? $_POST['remitente'] : '');
         $accion = $_POST['accion'] ?? '';
+        if ($desdeSpam && ($accion !== 'agregar' || !$valor || estadoRemitenteSpam($valor, $blanca, $negra) !== '')) {
+            throw new RuntimeException('Selecciona una dirección válida que no esté incluida en las listas.');
+        }
         if (!$valor || !in_array($accion, ['agregar','quitar'], true)) {
             throw new RuntimeException('Escribe un correo o dominio válido.');
         }
@@ -54,7 +66,10 @@ try {
             $conexion->rollback();
             throw $e;
         }
-        header('Location: actividad_buzones.php?tipo=negra', true, 303);
+        if ($desdeSpam) {
+            $_SESSION['aviso_spam'] = $valor . ' se agregó a la lista negra global.';
+        }
+        header('Location: actividad_buzones.php?' . http_build_query(['tipo'=>$tipo] + $_GET), true, 303);
         exit;
     }
     if ($remotos || in_array($tipo, ['resumen','inactivos','riesgo'], true)) {
@@ -109,6 +124,28 @@ try {
             $filas[] = $fila;
         }
         $nota = $r['meta']['total'] . ' registros según Hostinger. Las fechas se muestran como las entrega el proveedor.';
+    } elseif ($tipo === 'spam') {
+        $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_AGENTIC_MAIL_TOKEN'));
+        $buzonesSpam = buzonesAgenticDelDominio($token, HOSTINGER_DOMINIO_BUZONES);
+        natcasesort($buzonesSpam);
+        $nota = 'Elige un buzón para revisar su carpeta de Spam. Solo se agregarán a la lista negra global las direcciones que confirmes.';
+        if ($cuenta !== '') {
+            $idSpam = array_search($cuenta, $buzonesSpam, true);
+            if ($idSpam === false) {
+                throw new RuntimeException('El token no tiene acceso a este buzón.');
+            }
+            $carpetas = carpetasSpamHostinger($token, (string) $idSpam);
+            if (count($carpetas) !== 1) {
+                throw new RuntimeException('No se identificó una carpeta única de Spam en este buzón.');
+            }
+            $ruta = 'mailboxes/' . $idSpam . '/folders/' . rawurlencode(array_key_first($carpetas)) . '/messages';
+            $r = consultarAgenticMail($token, $ruta, ['page'=>$pagina, 'perPage'=>$limite, 'sort'=>'-uid']);
+            $mas = $pagina < ($r['pagination']['totalPages'] ?? 1);
+            foreach ($r['data'] as $mensaje) {
+                $filas[] = ['Fecha'=>$mensaje['date'] ?? '', 'Remitente'=>$mensaje['from']['address'] ?? '',
+                    'Asunto'=>$mensaje['subject'] ?? ''];
+            }
+        }
     } elseif ($tipo === 'resumen') {
         $filas = resumenCuentasCorreo($conexion, cuentasCorreo($token, $plan));
         $sin = count(array_filter($filas, fn($fila) => $fila['Responsable activo'] === 'Sin asignar'));
@@ -197,6 +234,21 @@ include ROOT_PATH . 'admin/menu.php';
         <div class="col-auto"><button class="btn btn-primary">Buscar</button></div>
     </form>
     <?php endif; ?>
+    <?php if ($avisoSpam): ?><p class="alert alert-success" role="status"><?= $esc($avisoSpam) ?></p><?php endif; ?>
+    <?php if ($tipo === 'spam' && $buzonesSpam): ?>
+        <form class="d-flex flex-wrap gap-2 mb-3 align-items-end">
+            <input type="hidden" name="tipo" value="spam">
+            <label class="mw-100">Buzón
+                <select class="form-select" name="account" required>
+                    <option value="">Selecciona un buzón</option>
+                    <?php foreach ($buzonesSpam as $direccion): ?>
+                        <option <?= $direccion === $cuenta ? 'selected' : '' ?>><?= $esc($direccion) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <button class="btn btn-primary">Revisar Spam</button>
+        </form>
+    <?php endif; ?>
     <?php if ($nota): ?><p><?= $esc($nota) ?></p><?php endif; ?>
     <?php if ($tipo === 'resumen'): ?>
         <a class="btn btn-outline-primary mb-3" href="?tipo=resumen&amp;sin=<?= $leer('sin')==='1'?'0':'1' ?>"><?= $leer('sin')==='1'?'Ver todos':'Ver sin responsable' ?></a>
@@ -225,7 +277,7 @@ include ROOT_PATH . 'admin/menu.php';
         </section>
     <?php elseif ($filas): ?>
         <div class="table-responsive border rounded bg-white">
-            <table class="table table-hover align-middle mb-0<?= $entregas ? ' buzones-entregas' : '' ?>">
+            <table class="table table-hover align-middle mb-0<?= $entregas || $tipo === 'spam' ? ' buzones-entregas' : '' ?>">
                 <?php if ($entregas): ?>
                 <colgroup>
                     <col style="width:13rem">
@@ -240,9 +292,23 @@ include ROOT_PATH . 'admin/menu.php';
                 <?php foreach ($filas as $fila): ?><tr>
                     <?php foreach ($fila as $col => $valor): ?>
                         <td data-columna="<?= $esc($col) ?>" style="max-width:32rem;overflow-wrap:anywhere">
-                            <?php if ($col === 'Respuesta del servidor' && trim($valor) !== ''): ?>
+                            <?php if ($col === 'Remitente' && ($tipo === 'spam' || ($tipo === 'inbound' && $fila['Spam'] === 'Sí'))): ?>
+                                <span><?= $esc($valor ?: '—') ?></span>
+                                <?php $situacion = estadoRemitenteSpam($valor, $blanca, $negra); ?>
+                                <?php if ($situacion): ?>
+                                    <small class="d-block text-muted"><?= $esc($situacion) ?></small>
+                                <?php else: ?>
+                                    <form method="post" class="mt-1" onsubmit="return confirm('¿Agregar ' + this.elements.remitente.value + ' a la lista negra de todos los buzones?')">
+                                        <input type="hidden" name="csrf_token" value="<?= $esc($csrf) ?>">
+                                        <input type="hidden" name="remitente" value="<?= $esc($valor) ?>">
+                                        <button class="btn btn-sm btn-outline-danger" name="accion" value="agregar">Agregar a lista negra</button>
+                                    </form>
+                                <?php endif; ?>
+                            <?php elseif ($col === 'Respuesta del servidor' && trim($valor) !== ''): ?>
                                 <button type="button" class="btn btn-sm btn-outline-primary text-nowrap"
                                     data-bs-toggle="modal" data-bs-target="#respuestaServidor"
+                                    data-estado="<?= $esc($fila['Estado']) ?>" data-fecha="<?= $esc($fila['Fecha']) ?>"
+                                    data-remitente="<?= $esc($fila['Remitente']) ?>" data-destinatario="<?= $esc($fila['Destinatario']) ?>"
                                     data-respuesta="<?= $esc($valor) ?>">Ver respuesta</button>
                             <?php elseif ($col === 'Correo'): ?>
                                 <a href="buzones.php?q=<?= rawurlencode($valor) ?>"><?= $esc($valor) ?></a>
@@ -260,10 +326,31 @@ include ROOT_PATH . 'admin/menu.php';
             <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h2 class="modal-title fs-5" id="tituloRespuestaServidor">Respuesta del servidor</h2>
+                        <span class="respuesta-icono" aria-hidden="true"><i class="fas fa-server"></i></span>
+                        <div>
+                            <h2 class="modal-title fs-5 fw-bold" id="tituloRespuestaServidor">Respuesta del servidor</h2>
+                            <div class="d-flex align-items-center flex-wrap gap-2 mt-1">
+                                <span class="respuesta-estado" data-campo="estado"></span>
+                                <small class="text-muted" data-campo="fecha"></small>
+                            </div>
+                        </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                     </div>
-                    <div class="modal-body font-monospace small" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+                    <div class="modal-body">
+                        <dl class="respuesta-ruta">
+                            <div><dt>Remitente</dt><dd data-campo="remitente"></dd></div>
+                            <div><dt>Destinatario</dt><dd data-campo="destinatario"></dd></div>
+                        </dl>
+                        <div class="respuesta-detalle">
+                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                <strong>Detalle SMTP</strong>
+                                <button type="button" class="btn btn-sm btn-light" id="copiarRespuesta">
+                                    <i class="far fa-copy me-1" aria-hidden="true"></i><span aria-live="polite">Copiar</span>
+                                </button>
+                            </div>
+                            <pre data-campo="respuesta"></pre>
+                        </div>
+                    </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
                     </div>
@@ -271,12 +358,38 @@ include ROOT_PATH . 'admin/menu.php';
             </div>
         </div>
         <script>
-        document.getElementById('respuestaServidor').addEventListener('show.bs.modal', event => {
-            event.currentTarget.querySelector('.modal-body').textContent = event.relatedTarget.dataset.respuesta;
-        });
+        (() => {
+            const modal = document.getElementById('respuestaServidor');
+            const copiar = modal.querySelector('#copiarRespuesta');
+            const etiqueta = copiar.querySelector('span');
+            modal.addEventListener('show.bs.modal', event => {
+                const datos = event.relatedTarget.dataset;
+                modal.querySelectorAll('[data-campo]').forEach(el => {
+                    el.textContent = datos[el.dataset.campo] || '—';
+                });
+                const estado = datos.estado.toLowerCase();
+                modal.dataset.tono = ['delivered','sent','successful'].includes(estado) ? 'exito'
+                    : ['failed','rejected','bounced','blocked'].includes(estado) ? 'error' : 'neutral';
+                etiqueta.textContent = 'Copiar';
+            });
+            copiar.addEventListener('click', async () => {
+                const detalle = modal.querySelector('pre');
+                try {
+                    await navigator.clipboard.writeText(detalle.textContent);
+                    etiqueta.textContent = 'Copiado';
+                } catch {
+                    const rango = document.createRange();
+                    rango.selectNodeContents(detalle);
+                    const seleccion = window.getSelection();
+                    seleccion.removeAllRanges();
+                    seleccion.addRange(rango);
+                    etiqueta.textContent = 'Copia el texto seleccionado';
+                }
+            });
+        })();
         </script>
         <?php endif; ?>
-    <?php elseif (!in_array($tipo,['riesgo','inactivos'],true) || $leer('analizar') === '1'): ?>
+    <?php elseif (($tipo !== 'spam' || $cuenta !== '') && (!in_array($tipo,['riesgo','inactivos'],true) || $leer('analizar') === '1')): ?>
         <p class="alert alert-light">No hay registros para esta consulta.</p>
     <?php endif; ?>
     <?php if (!$error && ($pagina > 1 || $mas)): ?>

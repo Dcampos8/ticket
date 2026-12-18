@@ -51,6 +51,11 @@ function consultarAgenticMail($token, $ruta, $query, $datos): void
 function registrarLimpieza($evento, $datos): void {}
 
 verificar(normalizarRemitentePermitido(' @Example.com ') === 'example.com');
+verificar(estadoRemitenteSpam('A@example.com', [], ['a@example.com'=>true]) === 'En lista negra');
+verificar(estadoRemitenteSpam('b@example.com', [], ['a@example.com'=>true]) === '');
+verificar(estadoRemitenteSpam('b@example.com', [], ['example.com'=>true]) === 'En lista negra');
+verificar(estadoRemitenteSpam('b@example.com', ['example.com'=>true], ['b@example.com'=>true]) === 'En lista blanca');
+verificar(estadoRemitenteSpam('example.com', [], []) === 'Sin dirección válida');
 verificar(normalizarRemitentePermitido('Uno@Test.com') === 'uno@test.com');
 foreach (['', '*', '*.example.com', 'https://example.com', 'a@@example.com'] as $invalido) {
     verificar(normalizarRemitentePermitido($invalido) === null);

@@ -50,6 +50,54 @@
     .buzones-entregas td button { justify-self: start; }
 }
 
+#respuestaServidor .modal-content {
+    border: 0;
+    border-radius: 1.25rem;
+    overflow: hidden;
+    box-shadow: 0 24px 80px #10182840;
+}
+#respuestaServidor .modal-header { gap: 1rem; padding: 1.4rem; background: #fafbfc; }
+#respuestaServidor .modal-body { padding: clamp(1rem, 3vw, 1.6rem); }
+#respuestaServidor .modal-footer { border: 0; padding: 0 1.25rem 1rem; }
+.respuesta-icono {
+    display: grid;
+    place-items: center;
+    flex: 0 0 3rem;
+    height: 3rem;
+    border-radius: .9rem;
+    background: #ffe7eb;
+    color: #b7192d;
+    font-size: 1.2rem;
+}
+.respuesta-estado {
+    border-radius: 2rem;
+    padding: .2rem .65rem;
+    font-size: .78rem;
+    font-weight: 700;
+    color: #435370;
+    background: #e7edf5;
+}
+#respuestaServidor[data-tono="exito"] .respuesta-estado { color: #086446; background: #d8f5e9; }
+#respuestaServidor[data-tono="error"] .respuesta-estado { color: #a11429; background: #ffe3e6; }
+.respuesta-ruta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: 1rem;
+    margin-bottom: 1.4rem;
+}
+.respuesta-ruta dt { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: #626d82; }
+.respuesta-ruta dd { margin: .3rem 0 0; overflow-wrap: anywhere; font-weight: 600; }
+.respuesta-detalle { border-radius: .9rem; background: #192437; color: #f1f5fd; }
+.respuesta-detalle > div { border-bottom: 1px solid #ffffff25; padding: .65rem 1rem; font-size: .86rem; }
+.respuesta-detalle pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 1.1rem;
+    line-height: 1.7;
+    color: inherit;
+    margin: 0;
+}
+
 .buzones-hero {
     display: flex;
     align-items: center;
