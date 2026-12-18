@@ -33,6 +33,32 @@ function cuentasCorreo(string $token, string $plan): Generator
     } while ($pagina++ * $r['meta']['perPage'] < $r['meta']['total']);
 }
 
+function fechaCorreoMexico(string $valor): string
+{
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/', $valor)) {
+        return $valor;
+    }
+    try {
+        $fecha = new DateTimeImmutable($valor, new DateTimeZone('UTC'));
+        return $fecha->setTimezone(new DateTimeZone('America/Mexico_City'))->format('d/m/Y H:i:s');
+    } catch (Exception $e) {
+        return $valor;
+    }
+}
+
+function rangoDiaCorreoMexico(string $fecha): array
+{
+    $dia = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $fecha)
+        ? DateTimeImmutable::createFromFormat('!Y-m-d', $fecha, new DateTimeZone('America/Mexico_City')) : false;
+    if (!$dia || $dia->format('Y-m-d') !== $fecha) {
+        throw new RuntimeException('Fecha inválida.');
+    }
+    return [
+        'from_date' => gmdate(DATE_RFC3339, $dia->getTimestamp()),
+        'to_date' => gmdate(DATE_RFC3339, $dia->modify('+1 day')->getTimestamp() - 1),
+    ];
+}
+
 function campoCorreo(array $fila, string $nombre): string
 {
     $camel = lcfirst(str_replace(' ', '', ucwords(str_replace('_', ' ', $nombre))));

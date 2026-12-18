@@ -30,6 +30,13 @@ function consultarCorreoHostinger($token, $ruta, $parametros, $metodo, $datos = 
     return ['id'=>'test1','address'=>'ana@example.com'];
 }
 
+comprobarCorreo(fechaCorreoMexico('2026-12-18T19:44:11Z') === '18/12/2026 13:44:11');
+comprobarCorreo(fechaCorreoMexico('2026-01-01T01:10:00.000Z') === '31/12/2025 19:10:00');
+comprobarCorreo(fechaCorreoMexico('2026-12-18T13:44:11-06:00') === '18/12/2026 13:44:11');
+comprobarCorreo(fechaCorreoMexico('') === '');
+comprobarCorreo(rangoDiaCorreoMexico('2026-12-18') === [
+    'from_date'=>'2026-12-18T06:00:00+00:00', 'to_date'=>'2026-12-19T05:59:59+00:00',
+]);
 comprobarCorreo(nombreLocalCorreo('ANA.Lopez') === 'ana.lopez');
 foreach (['a..b', '../x', 'abc@otro.com', 'abc-', str_repeat('a',51)] as $invalido) {
     try {

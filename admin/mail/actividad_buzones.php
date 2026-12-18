@@ -88,11 +88,7 @@ try {
             $filtros[$tipo === 'mailbox-actions' ? 'email' : 'account'] = $cuenta;
         }
         if ($fecha !== '') {
-            $dia = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $fecha) ? DateTimeImmutable::createFromFormat('!Y-m-d', $fecha) : false;
-            if (!$dia || $dia->format('Y-m-d') !== $fecha) {
-                throw new RuntimeException('Fecha inválida.');
-            }
-            $filtros['date'] = $fecha;
+            $filtros += rangoDiaCorreoMexico($fecha);
         }
         if ($tipo !== 'mailbox-actions' && in_array($estado, ['Failed','Successful'], true)) {
             $filtros['status'] = $estado;
@@ -114,6 +110,8 @@ try {
         };
         foreach ($r['data'] as $registro) {
             $fila = array_map(fn($campo) => campoCorreo($registro, $campo), $columnas);
+            $columnaFecha = $tipo === 'access' ? 'Hora' : 'Fecha';
+            $fila[$columnaFecha] = fechaCorreoMexico($fila[$columnaFecha]);
             if ($entregas) {
                 $fila['Destinatario'] = $fila['Destinatario'] ?: campoCorreo($registro, 'rcpts');
                 if (!$fila['Destinatario'] && is_array($registro['rcpts'] ?? null)) {
@@ -123,7 +121,7 @@ try {
             }
             $filas[] = $fila;
         }
-        $nota = $r['meta']['total'] . ' registros según Hostinger. Las fechas se muestran como las entrega el proveedor.';
+        $nota = $r['meta']['total'] . ' registros según Hostinger. Horarios y filtro de fecha en hora de Ciudad de México.';
     } elseif ($tipo === 'spam') {
         $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_AGENTIC_MAIL_TOKEN'));
         $buzonesSpam = buzonesAgenticDelDominio($token, HOSTINGER_DOMINIO_BUZONES);
@@ -142,7 +140,7 @@ try {
             $r = consultarAgenticMail($token, $ruta, ['page'=>$pagina, 'perPage'=>$limite, 'sort'=>'-uid']);
             $mas = $pagina < ($r['pagination']['totalPages'] ?? 1);
             foreach ($r['data'] as $mensaje) {
-                $filas[] = ['Fecha'=>$mensaje['date'] ?? '', 'Remitente'=>$mensaje['from']['address'] ?? '',
+                $filas[] = ['Fecha'=>fechaCorreoMexico($mensaje['date'] ?? ''), 'Remitente'=>$mensaje['from']['address'] ?? '',
                     'Asunto'=>$mensaje['subject'] ?? ''];
             }
         }
@@ -172,7 +170,7 @@ try {
                 }
                 foreach (cuentasCorreo($token, $plan) as $b) {
                     if (!isset($vistos[strtolower($b['address'])])) {
-                        $filas[] = ['Correo'=>$b['address'],'Estado'=>$b['status'],'Alta'=>campoCorreo($b,'created_at')];
+                        $filas[] = ['Correo'=>$b['address'],'Estado'=>$b['status'],'Alta'=>fechaCorreoMexico(campoCorreo($b,'created_at'))];
                     }
                 }
             }
