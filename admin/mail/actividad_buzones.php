@@ -170,7 +170,7 @@ try {
 $url = static fn($cambios) => $esc('?' . http_build_query($cambios + $_GET));
 include ROOT_PATH . 'admin/menu.php';
 ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>css/buzones-hostinger.css">
+<link rel="stylesheet" href="<?= BASE_URL ?>css/buzones-hostinger.css?v=<?= filemtime(ROOT_PATH . 'css/buzones-hostinger.css') ?>">
 <main class="container buzones-page">
     <header class="buzones-hero">
         <div><h1><?= $esc($tipos[$tipo]) ?></h1><p><?= HOSTINGER_DOMINIO_BUZONES ?></p></div>
@@ -225,12 +225,21 @@ include ROOT_PATH . 'admin/menu.php';
         </section>
     <?php elseif ($filas): ?>
         <div class="table-responsive border rounded bg-white">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle mb-0<?= $entregas ? ' buzones-entregas' : '' ?>">
+                <?php if ($entregas): ?>
+                <colgroup>
+                    <col style="width:13rem">
+                    <col span="3">
+                    <col style="width:8rem">
+                    <col style="width:5rem">
+                    <col style="width:10rem">
+                </colgroup>
+                <?php endif; ?>
                 <thead class="table-light"><tr><?php foreach (array_keys(reset($filas)) as $col): ?><th scope="col"><?= $esc($col) ?></th><?php endforeach; ?></tr></thead>
                 <tbody>
                 <?php foreach ($filas as $fila): ?><tr>
                     <?php foreach ($fila as $col => $valor): ?>
-                        <td style="max-width:32rem;overflow-wrap:anywhere">
+                        <td data-columna="<?= $esc($col) ?>" style="max-width:32rem;overflow-wrap:anywhere">
                             <?php if ($col === 'Respuesta del servidor' && trim($valor) !== ''): ?>
                                 <button type="button" class="btn btn-sm btn-outline-primary text-nowrap"
                                     data-bs-toggle="modal" data-bs-target="#respuestaServidor"

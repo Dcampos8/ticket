@@ -11,6 +11,45 @@
     padding: clamp(1.25rem, 3vw, 2.5rem) 1rem 3rem;
 }
 
+.table-responsive > table.buzones-entregas {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.buzones-entregas thead th { white-space: normal; }
+.buzones-entregas :is(th, td):last-child { text-align: center; }
+
+@media (max-width: 64rem) {
+    .table-responsive > table.buzones-entregas,
+    .buzones-entregas tbody,
+    .buzones-entregas tr { display: block; }
+    .buzones-entregas colgroup { display: none; }
+    .buzones-entregas thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .buzones-entregas tr + tr { border-top: 2px solid #d6dbe3; }
+    table.table.buzones-entregas > tbody > tr > td {
+        display: grid;
+        grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+        gap: .75rem;
+        align-items: center;
+        max-width: none !important;
+        text-align: left;
+        padding: .45rem .8rem !important;
+    }
+    .buzones-entregas td::before {
+        content: attr(data-columna);
+        font-size: .8rem;
+        font-weight: 700;
+        color: #556176;
+    }
+    .buzones-entregas td button { justify-self: start; }
+}
+
 .buzones-hero {
     display: flex;
     align-items: center;
