@@ -4,6 +4,7 @@ require_once ROOT_PATH . 'shared/permisos.php';
 require_once ROOT_PATH . 'shared/integration_settings.php';
 require_once ROOT_PATH . 'shared/hostinger_mail.php';
 require_once ROOT_PATH . 'shared/hostinger_limpieza.php';
+require_once ROOT_PATH . 'shared/hostinger_lista_blanca.php';
 require_once ROOT_PATH . 'shared/security.php';
 
 if (!esSuperAdmin()) {
@@ -30,9 +31,40 @@ $guardado = ($_GET['guardado'] ?? '') === '1';
 $csrf = asegurarTokenCsrf();
 $usuarios = [];
 $asignaciones = [];
+$listaBlanca = [];
+$errorLista = '';
+$accionLista = isset($_POST['accion_lista']);
+if ($accionLista && (!validarTokenCsrf() || $exportar)) {
+    http_response_code(403);
+    exit('La sesión expiró. Recarga la página.');
+}
+if (!$exportar) {
+    require_once ROOT_PATH . 'backend/conexion.php';
+    try {
+        $listaBlanca = listaBlancaHostinger($conexion);
+        if ($accionLista) {
+            $remitente = normalizarRemitentePermitido(is_string($_POST['remitente'] ?? null) ? $_POST['remitente'] : '');
+            if ($remitente === null || !in_array($_POST['accion_lista'], ['agregar', 'quitar'], true)) {
+                $errorLista = 'Escribe un dominio o correo válido.';
+            } else {
+                $sql = $_POST['accion_lista'] === 'quitar'
+                    ? 'DELETE FROM hostinger_lista_blanca WHERE remitente = ?'
+                    : 'INSERT INTO hostinger_lista_blanca (remitente) VALUES (?) ON DUPLICATE KEY UPDATE remitente = remitente';
+                $stmt = $conexion->prepare($sql);
+                if (!$stmt || !$stmt->execute([$remitente])) {
+                    throw new RuntimeException();
+                }
+                header('Location: buzones.php?lista=1#lista-blanca', true, 303);
+                exit;
+            }
+        }
+    } catch (RuntimeException $e) {
+        $errorLista = 'Lista blanca no disponible. Verifica la migración 20261218 y la conexión.';
+    }
+}
 
 try {
-    $guardar = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+    $guardar = !$accionLista && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
     if ($guardar && ($exportar || !validarTokenCsrf())) {
         http_response_code(403);
         throw new RuntimeException('La sesión expiró. Recarga la página y vuelve a intentar.');
@@ -215,6 +247,27 @@ include ROOT_PATH . 'admin/menu.php';
         </div>
         <a class="btn btn-outline-secondary buzones-config" href="<?= BASE_URL ?>admin/integraciones/?tab=servicios#HOSTINGER_API_TOKEN"><i class="fas fa-cog me-2" aria-hidden="true"></i>Configurar conexión</a>
     </header>
+    <details id="lista-blanca" class="border rounded bg-white p-3 mb-3" <?= isset($_GET['lista']) || $errorLista !== '' ? 'open' : '' ?>>
+        <summary class="fw-bold">Lista blanca global (<?= count($listaBlanca) ?>)</summary>
+        <p class="mt-2 mb-1">En cada revisión automática, los mensajes de Spam que coincidan pasarán a Entrada en todos los buzones conectados. Los dominios no incluyen subdominios.</p>
+        <p class="small text-muted">Se compara la dirección del remitente, que puede falsificarse. Agrega solo remitentes de confianza.</p>
+        <?php if ($errorLista !== ''): ?>
+            <div class="alert alert-warning" role="alert"><?= $escapar($errorLista) ?></div>
+        <?php endif; ?>
+        <form method="post" action="#lista-blanca" class="d-flex gap-2">
+            <input type="hidden" name="csrf_token" value="<?= $escapar($csrf) ?>">
+            <input class="form-control" name="remitente" aria-label="Dominio o correo" placeholder="empresa.com o ventas@empresa.com" required maxlength="254">
+            <button class="btn btn-primary" name="accion_lista" value="agregar">Agregar</button>
+        </form>
+        <?php foreach ($listaBlanca as $remitente => $_): ?>
+            <form method="post" action="#lista-blanca" class="d-flex align-items-center justify-content-between border-top mt-2 pt-2">
+                <input type="hidden" name="csrf_token" value="<?= $escapar($csrf) ?>">
+                <input type="hidden" name="remitente" value="<?= $escapar($remitente) ?>">
+                <span class="text-break"><?= $escapar($remitente) ?></span>
+                <button class="btn btn-sm btn-outline-danger" name="accion_lista" value="quitar">Quitar</button>
+            </form>
+        <?php endforeach; ?>
+    </details>
     <?php if ($error !== ''): ?>
         <div class="alert alert-warning" role="alert"><?= $escapar($error) ?></div>
     <?php elseif ($guardado): ?>

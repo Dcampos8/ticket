@@ -70,6 +70,10 @@ La limpieza automática empieza desactivada en todos los buzones. Aplica `sql/mi
 */15 * * * * /usr/bin/php /ruta/ticket/admin/mail/ejecutar_limpieza_automatica.php
 ```
 
+Para habilitar **Buzones → Lista blanca global**, aplica también `sql/migrations/20261218_hostinger_lista_blanca.sql`. La misma tarea revisa Spam antes de la limpieza en todos los buzones del dominio accesibles con `HOSTINGER_AGENTIC_MAIL_TOKEN`, aun sin reglas activas. El token necesita permisos para listar carpetas, leer y mover mensajes. Una lista vacía desactiva la revisión de Spam.
+
+Cada entrada coincide con la dirección From o su dominio exacto, sin distinguir mayúsculas. No se comprueba la autenticidad del remitente. Los mensajes recuperados conservan su antigüedad y siguen sujetos a las reglas de limpieza de Entrada. Quitar una entrada no revierte traslados previos. Los lotes confirmados generan eventos `lista_blanca`.
+
 Las vistas previas, limpiezas manuales y automáticas, cambios de regla y limpiezas IMAP generan eventos JSON en `logs/limpieza-AAAA-MM.log` (UTC). Filtra por `ejecucion` para reunir los eventos de una petición o corrida y por `id` para identificar el buzón de Agentic Mail. Cada lote confirmado indica la cantidad y el acumulado del buzón.
 
 Permite escritura en `logs/` a PHP y al cron. Apache bloquea el acceso web mediante `logs/.htaccess`. En otros servidores bloquea esa ruta antes de publicar. Si falla la escritura se usa el log de errores de PHP. Los archivos incluyen direcciones y nombres de carpetas. Restringe su lectura y elimina los meses que ya no necesites conservar.

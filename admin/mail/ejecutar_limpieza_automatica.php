@@ -10,17 +10,46 @@ require_once __DIR__ . '/../../backend/conexion.php';
 require_once __DIR__ . '/../../shared/integration_settings.php';
 require_once __DIR__ . '/../../shared/hostinger_mail.php';
 require_once __DIR__ . '/../../shared/hostinger_limpieza.php';
+require_once __DIR__ . '/../../shared/hostinger_lista_blanca.php';
 
 $fallo = false;
 try {
     $reglas = $conexion->query('SELECT buzon_id FROM hostinger_limpieza_automatica WHERE activa = 1')->fetch_all(MYSQLI_ASSOC);
     registrarLimpieza('revision_automatica', ['reglas' => count($reglas)]);
-    if ($reglas === []) {
-        exit(0);
+    $lista = [];
+    try {
+        $lista = listaBlancaHostinger($conexion);
+    } catch (RuntimeException $e) {
+        fwrite(STDERR, "No se pudo leer la lista blanca. Verifica la migración 20261218.\n");
+        $fallo = true;
+    }
+    if ($reglas === [] && !$lista) {
+        exit($fallo ? 1 : 0);
     }
 
     $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_AGENTIC_MAIL_TOKEN'));
     $buzones = buzonesAgenticDelDominio($token, HOSTINGER_DOMINIO_BUZONES);
+    if ($lista) {
+        if (!$buzones) {
+            throw new RuntimeException('Agentic Mail no tiene buzones accesibles del dominio.');
+        }
+        foreach ($buzones as $id => $direccion) {
+            $id = (string) $id;
+            if (!bloquearLimpiezaBuzon($conexion, $id, true)) {
+                registrarLimpieza('buzon_bloqueado', ['id' => $id]);
+                continue;
+            }
+            try {
+                $movidos = recuperarSpamPermitido($token, $id, $lista);
+                fwrite(STDOUT, "{$direccion}: {$movidos} mensajes recuperados de Spam.\n");
+            } catch (RuntimeException $e) {
+                fwrite(STDERR, "{$direccion}: no se completó la revisión de Spam. {$e->getMessage()}\n");
+                $fallo = true;
+            } finally {
+                bloquearLimpiezaBuzon($conexion, $id, false);
+            }
+        }
+    }
     $actualizar = $conexion->prepare('UPDATE hostinger_limpieza_automatica SET ultima_revision = ? WHERE buzon_id = ?');
     foreach ($reglas as ['buzon_id' => $id]) {
         $direccion = $buzones[$id] ?? null;
