@@ -7,6 +7,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../../shared/integration_settings.php';
+require_once __DIR__ . '/../../backend/conexion.php';
 require_once __DIR__ . '/../../shared/hostinger_mail.php';
 
 $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_API_TOKEN'));
@@ -28,6 +29,17 @@ try {
         exit(0);
     }
 
+    $silenciados = [];
+    try {
+        $silenciados = array_flip(array_column(
+            $conexion->query('SELECT buzon_id FROM hostinger_perfiles WHERE alertas=0')->fetch_all(MYSQLI_ASSOC),
+            'buzon_id'
+        ));
+    } catch (mysqli_sql_exception $e) {
+        if ($e->getCode() !== 1146) {
+            throw $e;
+        }
+    }
     $alertados = array_column(
         $conexion->query('SELECT buzon_id, nivel_notificado FROM hostinger_buzones_alertas')->fetch_all(MYSQLI_ASSOC),
         'nivel_notificado',
@@ -49,6 +61,9 @@ try {
                 continue;
             }
             $id = $buzon['id'];
+            if (isset($silenciados[$id])) {
+                continue;
+            }
             $nivel = nivelAlertaEspacioBuzon($espacio['porcentaje'], $umbral, $incremento);
             if ($nivel === null) {
                 if (isset($alertados[$id])) {

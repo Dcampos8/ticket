@@ -19,6 +19,12 @@ function recorrerPaginasAgenticMail($token, $ruta): Generator
         yield ['path' => 'INBOX.Junk', 'specialUse' => '\\Junk'];
         return;
     }
+    if ($ruta === 'mailboxes/abc/folders/INBOX/messages/search') {
+        yield ['uid'=>210, 'from'=>['address'=>'bloquear@otro.com']];
+        yield ['uid'=>211, 'from'=>['address'=>'permitir@otro.com']];
+        yield ['uid'=>212, 'from'=>['address'=>'a@sub.otro.com']];
+        return;
+    }
     verificar($ruta === 'mailboxes/abc/folders/INBOX.Junk/messages');
     foreach (['a@sub.example.com', 'a@fakeexample.com', 'otro@test.com', null, 'falso'] as $i => $correo) {
         yield ['uid' => 300 + $i, 'from' => ['address' => $correo]];
@@ -33,6 +39,10 @@ function recorrerPaginasAgenticMail($token, $ruta): Generator
 function consultarAgenticMail($token, $ruta, $query, $datos): void
 {
     verificar(!empty($GLOBALS['terminado']));
+    if ($ruta === 'mailboxes/abc/folders/INBOX/messages/move') {
+        verificar($datos['targetFolder'] === 'INBOX.Junk' && $datos['uids'] === [210]);
+        return;
+    }
     verificar($ruta === 'mailboxes/abc/folders/INBOX.Junk/messages/move');
     verificar($datos['targetFolder'] === 'INBOX');
     $GLOBALS['lotes'][] = $datos['uids'];
@@ -47,6 +57,10 @@ foreach (['', '*', '*.example.com', 'https://example.com', 'a@@example.com'] as 
 }
 verificar(recuperarSpamPermitido('token', 'abc', ['example.com' => true, 'uno@test.com' => true]) === 101);
 verificar($lotes === [range(1, 100), [101]]);
+$registro = [];
+recuperarSpamPermitido('token', 'abc', ['permitir@otro.com'=>true], ['otro.com'=>true],
+    static function ($destino, $cantidad) use (&$registro) { $registro[$destino] = $cantidad; });
+verificar($registro === ['Spam'=>1]);
 verificar(ordenarTurnoListaBlanca(['c', 'a', 'b'], 'b') === ['b', 'c', 'a']);
 verificar(ordenarTurnoListaBlanca(['c', 'a'], 'b') === ['c', 'a']);
 $archivo = tempnam(sys_get_temp_dir(), 'lista-');

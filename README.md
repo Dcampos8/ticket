@@ -38,6 +38,24 @@ En Windows, crea una tarea diaria en el Programador de tareas con `php.exe` como
 4. Configura la base de datos del sistema. Los respaldos completos con datos reales no se versionan; guarda únicamente migraciones incrementales revisadas en `sql/migrations/`.
 5. Asegura que `uploads/` exista, sea escribible por PHP y no permita ejecutar scripts subidos.
 
+### Administración y actividad de buzones
+
+En instalaciones con Buzones, aplica `sql/migrations/20261219_hostinger_administracion.sql` además de las migraciones de responsables, alertas, limpieza y lista blanca. La nueva migración crea seis tablas vacías y se puede volver a ejecutar. No requiere cambiar los cron de limpieza ni de listas.
+
+En **Buzones**, los superadministradores pueden crear una cuenta, asignar un responsable activo, definir departamento, agregar un alias y elegir si recibe alertas de almacenamiento. La limpieza inicia desactivada. Desde **Administrar** pueden modificar perfil y contraseña, gestionar alias o eliminar la cuenta escribiendo su dirección completa. La eliminación afecta a los mensajes del servidor. Los cambios se hacen con `HOSTINGER_API_TOKEN` y están sujetos a permisos y capacidad del plan. Comprueba por separado el acceso del token de Agentic Mail a las cuentas nuevas.
+
+Las contraseñas se generan en el navegador y se envían a Hostinger a través de la aplicación. La aplicación no las guarda. Si un alta se completa parcialmente, abre la cuenta creada y revisa sus datos antes de repetir una operación. **Actividad y rastreo** muestra la auditoría interna, los registros de Hostinger, los motivos de rechazo que entregue el servidor, las cuentas sin responsables activos y los cambios de almacenamiento. El análisis de inactividad consulta siete días de accesos exitosos y depende de la retención del proveedor. La ausencia de registros no prueba que una cuenta esté abandonada.
+
+Para guardar el uso diario y habilitar los avisos, agrega una tarea personalizada cada hora, por ejemplo al minuto 7. Ajusta la ruta a la instalación.
+
+```cron
+7 * * * * /usr/bin/php /ruta/ticket/admin/mail/monitorear_buzones.php --telegram
+```
+
+Sin `--telegram` solo se captura almacenamiento. Con esa opción se usa el bot y chat de Buzones para enviar un resumen en la primera ejecución de cada semana ISO y alertas con cuenta, IP y cantidad al detectar cinco o más intentos fallidos para el mismo par cuenta/IP durante la hora UTC anterior. Usa un chat restringido al personal autorizado. El resumen incluye las cuentas con cuota disponible, ocupación agregada, buzones al 90 % o más y recuperaciones de los siete días completos previos. El crecimiento semanal requiere una captura de hace siete días.
+
+**Lista negra** mueve mensajes de Entrada a Spam sin borrarlos. Revisa hoy y ayer en UTC para limitar las consultas. La lista blanca prevalece sobre cualquier coincidencia de la negra. Se compara el remitente declarado y quitar una regla no revierte traslados. Las estadísticas cuentan los lotes confirmados después de aplicar esta migración. Las reglas de limpieza existentes siguen aplicando en ambas carpetas.
+
 ### Alertas de espacio de buzones
 
 El listado y el CSV muestran el espacio usado, la capacidad y el porcentaje según la última sincronización de Hostinger.

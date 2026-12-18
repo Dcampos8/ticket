@@ -1,0 +1,41 @@
+CREATE TABLE IF NOT EXISTS hostinger_perfiles (
+    buzon_id VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+    departamento VARCHAR(100) NOT NULL DEFAULT '',
+    alertas TINYINT NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS hostinger_auditoria (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    usuario_id INT NOT NULL,
+    accion VARCHAR(40) NOT NULL,
+    objetivo VARCHAR(512) NOT NULL,
+    resultado VARCHAR(80) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS hostinger_lista_negra (
+    remitente VARCHAR(254) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS hostinger_uso_diario (
+    buzon_id VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    dia DATE NOT NULL,
+    correo VARCHAR(254) NOT NULL,
+    uso BIGINT UNSIGNED NOT NULL,
+    cuota BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (buzon_id, dia),
+    INDEX (dia)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS hostinger_avisos (
+    clave VARCHAR(191) PRIMARY KEY,
+    fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS hostinger_movimientos (
+    dia DATE NOT NULL,
+    correo VARCHAR(254) NOT NULL,
+    destino VARCHAR(10) NOT NULL,
+    cantidad INT UNSIGNED NOT NULL,
+    PRIMARY KEY (dia, correo, destino)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

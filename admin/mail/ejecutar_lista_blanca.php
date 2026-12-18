@@ -18,7 +18,18 @@ function revisarListaBlanca(mysqli $conexion, array &$avance): int
 {
     $inicio = time();
     $lista = listaBlancaHostinger($conexion);
-    if (!$lista) {
+    $negra = [];
+    $estadisticas = null;
+    try {
+        $negra = array_flip(array_column($conexion->query('SELECT remitente FROM hostinger_lista_negra')->fetch_all(MYSQLI_ASSOC), 'remitente'));
+        $estadisticas = $conexion->prepare('INSERT INTO hostinger_movimientos (dia,correo,destino,cantidad)
+            VALUES (UTC_DATE(),?,?,?) ON DUPLICATE KEY UPDATE cantidad=cantidad+VALUES(cantidad)');
+    } catch (mysqli_sql_exception $e) {
+        if ($e->getCode() !== 1146) {
+            throw $e;
+        }
+    }
+    if (!$lista && !$negra) {
         return 0;
     }
     $token = trim(obtenerConfiguracionIntegracion('HOSTINGER_AGENTIC_MAIL_TOKEN'));
@@ -42,7 +53,12 @@ function revisarListaBlanca(mysqli $conexion, array &$avance): int
             continue;
         }
         try {
-            $movidos += recuperarSpamPermitido($token, $id, $lista);
+            $movidos += recuperarSpamPermitido($token, $id, $lista, $negra,
+                static function ($destino, $cantidad) use ($estadisticas, $direccion) {
+                    if ($estadisticas) {
+                        $estadisticas->execute([$direccion, $destino, $cantidad]);
+                    }
+                });
         } catch (RuntimeException $e) {
             if ($e->getCode() === 429) {
                 echo "Recuperados antes de la pausa: {$movidos}. Pendientes: " . (count($ids) - $indice) . "\n";

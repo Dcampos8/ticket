@@ -4,6 +4,7 @@ require_once ROOT_PATH . 'shared/permisos.php';
 require_once ROOT_PATH . 'shared/security.php';
 require_once ROOT_PATH . 'shared/integration_settings.php';
 require_once ROOT_PATH . 'shared/hostinger_mail.php';
+require_once ROOT_PATH . 'shared/hostinger_admin.php';
 require_once ROOT_PATH . 'shared/hostinger_limpieza.php';
 
 if (!esSuperAdmin()) {
@@ -70,6 +71,7 @@ try {
                  VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE activa = ?, modo = ?, valor = ?, configurada_en = ?, ultima_revision = NULL'
             );
             $stmt->execute([$id, (int) $activa, $modo, $valor, $ahora, (int) $activa, $modo, $valor, $ahora]);
+            auditarCambioBuzon($conexion, 'limpieza', ($direccion ?: $id) . ($activa ? " · $modo $valor" : ' · desactivada'));
         }
         registrarLimpieza('regla_guardada', compact('id', 'activa', 'modo', 'valor'));
         header('Location: ' . $url . '&guardado=1', true, 303);

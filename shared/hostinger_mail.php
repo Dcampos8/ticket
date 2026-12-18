@@ -38,7 +38,7 @@ function enviarAlertaEspacioTelegram(string $token, string $chat, string $mensaj
     return $estado === 200 && ($respuesta['ok'] ?? false) === true;
 }
 
-function consultarCorreoHostinger(string $token, string $ruta, array $parametros): array
+function consultarCorreoHostinger(string $token, string $ruta, array $parametros, string $metodo = 'GET', array $datos = []): array
 {
     if (!function_exists('curl_init')) {
         throw new RuntimeException('La consulta requiere la extensión cURL de PHP.');
@@ -47,14 +47,18 @@ function consultarCorreoHostinger(string $token, string $ruta, array $parametros
         throw new RuntimeException('Revisa el formato del token en Conexiones e integraciones.');
     }
 
-    $url = 'https://developers.hostinger.com/api/mail/v1/' . $ruta . '?' . http_build_query($parametros);
+    $url = 'https://developers.hostinger.com/api/mail/v1/' . $ruta . ($parametros ? '?' . http_build_query($parametros) : '');
     $curl = curl_init($url);
     curl_setopt_array($curl, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 3,
         CURLOPT_TIMEOUT => 10,
-        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Authorization: Bearer ' . $token],
+        CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Bearer ' . $token],
+        CURLOPT_CUSTOMREQUEST => $metodo,
     ]);
+    if ($datos) {
+        curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($datos, JSON_THROW_ON_ERROR));
+    }
     $contenido = curl_exec($curl);
     $estado = curl_getinfo($curl, CURLINFO_HTTP_CODE);
     if ($estado === 401 || $estado === 403) {
@@ -64,6 +68,20 @@ function consultarCorreoHostinger(string $token, string $ruta, array $parametros
         throw new RuntimeException('Hostinger limitó las consultas. Espera un momento y vuelve a intentar.');
     }
     $respuesta = is_string($contenido) ? json_decode($contenido, true) : null;
+    if ($metodo !== 'GET') {
+        if ($estado === 204) {
+            return [];
+        }
+        if (in_array($estado, [200, 201], true) && is_array($respuesta) && !isset($respuesta['error'])) {
+            return is_array($respuesta['data'] ?? null) ? $respuesta['data'] : $respuesta;
+        }
+        throw new RuntimeException(match ($estado) {
+            409 => 'Conflicto en Hostinger. Revisa la disponibilidad, el plan y los alias.',
+            422, 400 => 'Hostinger rechazó los datos. Revisa la dirección y los requisitos de contraseña.',
+            404 => 'El recurso ya no existe en Hostinger.',
+            default => "Hostinger no confirmó el cambio (HTTP {$estado}). Comprueba el estado antes de repetirlo.",
+        }, $estado);
+    }
     if ($estado !== 200 || !is_array($respuesta['data'] ?? null)) {
         throw new RuntimeException('No se pudo consultar el listado de Hostinger. Intenta de nuevo.');
     }
@@ -103,7 +121,7 @@ function normalizarPaginacionCorreoHostinger(array $respuesta): array
     return $respuesta;
 }
 
-function consultarAliasPorBuzonHostinger(string $token, string $plan): array
+function consultarAliasPorBuzonHostinger(string $token, string $plan, ?array &$ids = null): array
 {
     $ruta = 'orders/' . rawurlencode($plan) . '/aliases';
     $aliasPorBuzon = [];
@@ -117,6 +135,9 @@ function consultarAliasPorBuzonHostinger(string $token, string $plan): array
                 throw new RuntimeException('Hostinger devolvió un alias sin buzón o dirección.');
             }
             $aliasPorBuzon[$buzonId][$direccion] = $direccion;
+            if (isset($alias['id'])) {
+                $ids[$buzonId][$direccion] = $alias['id'];
+            }
         }
         $pagina++;
     } while (($pagina - 1) * $respuesta['meta']['perPage'] < $respuesta['meta']['total']);

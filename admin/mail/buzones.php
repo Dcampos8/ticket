@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config.php';
 require_once ROOT_PATH . 'shared/permisos.php';
 require_once ROOT_PATH . 'shared/integration_settings.php';
 require_once ROOT_PATH . 'shared/hostinger_mail.php';
+require_once ROOT_PATH . 'shared/hostinger_admin.php';
 require_once ROOT_PATH . 'shared/hostinger_limpieza.php';
 require_once ROOT_PATH . 'shared/hostinger_lista_blanca.php';
 require_once ROOT_PATH . 'shared/security.php';
@@ -54,6 +55,7 @@ if (!$exportar) {
                 if (!$stmt || !$stmt->execute([$remitente])) {
                     throw new RuntimeException();
                 }
+                auditarCambioBuzon($conexion, $_POST['accion_lista'] . '_lista_blanca', $remitente);
                 header('Location: buzones.php?lista=1#lista-blanca', true, 303);
                 exit;
             }
@@ -140,6 +142,7 @@ try {
         } catch (RuntimeException $e) {
             throw new RuntimeException('No se pudo guardar la asignación. Vuelve a intentar.');
         }
+        auditarCambioBuzon($conexion, 'responsables', array_column($buzones, 'address', 'id')[$buzonId] . ' · ' . $json);
         header('Location: ?' . http_build_query($parametrosListado + ['pagina' => $pagina, 'guardado' => 1]), true, 303);
         exit;
     }
@@ -247,6 +250,12 @@ include ROOT_PATH . 'admin/menu.php';
         </div>
         <a class="btn btn-outline-secondary buzones-config" href="<?= BASE_URL ?>admin/integraciones/?tab=servicios#HOSTINGER_API_TOKEN"><i class="fas fa-cog me-2" aria-hidden="true"></i>Configurar conexión</a>
     </header>
+    <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Administración del correo">
+        <a class="btn btn-primary" href="administrar_buzon.php">+ Crear buzón</a>
+        <a class="btn btn-outline-primary" href="actividad_buzones.php">Actividad y rastreo</a>
+        <a class="btn btn-outline-secondary" href="actividad_buzones.php?tipo=resumen">Estadísticas y responsables</a>
+        <a class="btn btn-outline-secondary" href="actividad_buzones.php?tipo=negra">Lista negra</a>
+    </nav>
     <details id="lista-blanca" class="border rounded bg-white p-3 mb-3" <?= isset($_GET['lista']) || $errorLista !== '' ? 'open' : '' ?>>
         <summary class="fw-bold">Lista blanca global (<?= count($listaBlanca) ?>)</summary>
         <p class="mt-2 mb-1">En cada revisión automática, los mensajes de Spam que coincidan pasarán a Entrada en todos los buzones conectados. Los dominios no incluyen subdominios.</p>
@@ -328,6 +337,7 @@ include ROOT_PATH . 'admin/menu.php';
                         <div class="buzones-identidad">
                             <div class="buzones-address">
                                 <strong><?= $escapar($buzon['address']) ?></strong>
+                                <a href="administrar_buzon.php?correo=<?= rawurlencode($buzon['address']) ?>">Administrar</a>
                                 <span class="buzones-status <?= $estado === 'active' ? 'is-active' : '' ?>"><?= $escapar($etiquetaEstado) ?></span>
                             </div>
                             <?php if (isset($aliasPorBuzon[$buzon['id']])): ?>
