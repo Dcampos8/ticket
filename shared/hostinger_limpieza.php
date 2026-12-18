@@ -109,7 +109,7 @@ function consultarAgenticMail(string $token, string $ruta, array $query = [], ?a
     if ($estado !== 200 || !is_array($respuesta['data'] ?? null)) {
         throw new RuntimeException($estado === 200
             ? 'Hostinger devolvió una respuesta con un formato inesperado.'
-            : "Hostinger devolvió HTTP {$estado}.");
+            : "Hostinger devolvió HTTP {$estado}.", $estado);
     }
     return $respuesta;
 }
@@ -134,11 +134,20 @@ function espacioCuotaAgenticMail(array $datos): ?array
     return ['uso' => $uso / 1024, 'cuota' => $limite / 1024, 'porcentaje' => $uso * 100 / $limite];
 }
 
-function recorrerPaginasAgenticMail(string $token, string $ruta, ?array $datos = null, array $opciones = []): Generator
+function recorrerPaginasAgenticMail(string $token, string $ruta, ?array $datos = null, array $opciones = [], bool $reintentarLectura = false): Generator
 {
     $pagina = 1;
     do {
-        $respuesta = consultarAgenticMail($token, $ruta, ['page' => $pagina, 'perPage' => 100] + $opciones, $datos);
+        $query = ['page' => $pagina, 'perPage' => 100] + $opciones;
+        try {
+            $respuesta = consultarAgenticMail($token, $ruta, $query, $datos);
+        } catch (RuntimeException $e) {
+            if (!$reintentarLectura || $datos !== null || $e->getCode() !== 503) {
+                throw $e;
+            }
+            sleep(1);
+            $respuesta = consultarAgenticMail($token, $ruta, $query);
+        }
         $ultima = $respuesta['pagination']['totalPages'] ?? null;
         if (!is_int($ultima) || $ultima < 0 || !array_is_list($respuesta['data'] ?? [])) {
             throw new RuntimeException('Hostinger devolvió una paginación inválida.');
