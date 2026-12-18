@@ -12,8 +12,11 @@ require_once __DIR__ . '/../../shared/hostinger_mail.php';
 require_once __DIR__ . '/../../shared/hostinger_limpieza.php';
 require_once __DIR__ . '/../../shared/hostinger_lista_blanca.php';
 
-function revisarListaBlanca(mysqli $conexion): int
+const HOSTINGER_INTERVALO_LISTA_MS = 1000;
+
+function revisarListaBlanca(mysqli $conexion, array &$avance): int
 {
+    $inicio = time();
     $lista = listaBlancaHostinger($conexion);
     if (!$lista) {
         return 0;
@@ -24,9 +27,16 @@ function revisarListaBlanca(mysqli $conexion): int
         throw new RuntimeException('Agentic Mail no tiene buzones accesibles del dominio.');
     }
 
-    $fallos = $movidos = $ocupados = 0;
-    foreach ($buzones as $id => $direccion) {
+    $fallos = $movidos = $ocupados = $procesados = 0;
+    $ids = ordenarTurnoListaBlanca(array_keys($buzones), $avance['siguiente'] ?? '');
+    foreach ($ids as $indice => $id) {
+        $avance['siguiente'] = (string) $id;
+        if ($procesados && time() - $inicio >= 240) {
+            break;
+        }
+        $direccion = $buzones[$id];
         $id = (string) $id;
+        $procesados++;
         if (!bloquearLimpiezaBuzon($conexion, $id, true)) {
             $ocupados++;
             continue;
@@ -34,13 +44,21 @@ function revisarListaBlanca(mysqli $conexion): int
         try {
             $movidos += recuperarSpamPermitido($token, $id, $lista);
         } catch (RuntimeException $e) {
+            if ($e->getCode() === 429) {
+                echo "Recuperados antes de la pausa: {$movidos}. Pendientes: " . (count($ids) - $indice) . "\n";
+                throw $e;
+            }
             fwrite(STDERR, "{$direccion}: no se completó la revisión de Spam. {$e->getMessage()}\n");
             $fallos++;
         } finally {
             bloquearLimpiezaBuzon($conexion, $id, false);
         }
     }
-    echo "Recuperados: {$movidos}. Buzones ocupados: {$ocupados}. Fallos: {$fallos}.\n";
+    if ($procesados === count($ids)) {
+        $avance['siguiente'] = (string) $ids[0];
+    }
+    $pendientes = count($ids) - $procesados;
+    echo "Recuperados: {$movidos}. Buzones ocupados: {$ocupados}. Fallos: {$fallos}. Pendientes: {$pendientes}.\n";
     return $fallos ? 1 : 0;
 }
 
@@ -54,7 +72,10 @@ try {
         exit("La revisión anterior sigue en curso.\n");
     }
     try {
-        $resultado = revisarListaBlanca($conexion);
+        $resultado = ejecutarTurnoListaBlanca(
+            __DIR__ . '/../../logs/lista-blanca-estado.json',
+            static fn(array &$avance): int => revisarListaBlanca($conexion, $avance)
+        );
     } finally {
         $conexion->query("SELECT RELEASE_LOCK('ticket_hostinger_lista_blanca')");
     }

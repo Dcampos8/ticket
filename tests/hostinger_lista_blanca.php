@@ -47,4 +47,24 @@ foreach (['', '*', '*.example.com', 'https://example.com', 'a@@example.com'] as 
 }
 verificar(recuperarSpamPermitido('token', 'abc', ['example.com' => true, 'uno@test.com' => true]) === 101);
 verificar($lotes === [range(1, 100), [101]]);
+verificar(ordenarTurnoListaBlanca(['c', 'a', 'b'], 'b') === ['b', 'c', 'a']);
+verificar(ordenarTurnoListaBlanca(['c', 'a'], 'b') === ['c', 'a']);
+$archivo = tempnam(sys_get_temp_dir(), 'lista-');
+file_put_contents($archivo, '{}');
+try {
+    $limite = static function (array &$avance): int {
+        $avance['siguiente'] = 'b';
+        throw new RuntimeException('Límite', 429);
+    };
+    verificar(ejecutarTurnoListaBlanca($archivo, $limite) === 1);
+    $estado = json_decode(file_get_contents($archivo), true);
+    verificar($estado['siguiente'] === 'b' && $estado['pausa'] === 60);
+    verificar(ejecutarTurnoListaBlanca($archivo, $limite) === 0);
+    $estado['hasta'] = 0;
+    file_put_contents($archivo, json_encode($estado));
+    verificar(ejecutarTurnoListaBlanca($archivo, $limite) === 1);
+    verificar(json_decode(file_get_contents($archivo), true)['pausa'] === 120);
+} finally {
+    unlink($archivo);
+}
 echo "OK\n";

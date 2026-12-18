@@ -1,6 +1,14 @@
 <?php
 require_once __DIR__ . '/log_limpieza.php';
 
+class LimiteAgenticMail extends RuntimeException
+{
+    public function __construct(public readonly int $espera)
+    {
+        parent::__construct('Hostinger limitó las consultas temporalmente. Intenta de nuevo más tarde.', 429);
+    }
+}
+
 function buzonesAgenticDelDominio(string $token, string $dominio): array
 {
     if ($token === '') {
@@ -89,6 +97,14 @@ function consultarAgenticMail(string $token, string $ruta, array $query = [], ?a
     if ($datos !== null) {
         curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($datos, JSON_THROW_ON_ERROR));
     }
+    if (defined('HOSTINGER_INTERVALO_LISTA_MS')) {
+        static $siguiente = 0;
+        $espera = $siguiente - hrtime(true);
+        if ($espera > 0) {
+            usleep((int) ceil($espera / 1000));
+        }
+        $siguiente = hrtime(true) + HOSTINGER_INTERVALO_LISTA_MS * 1000000;
+    }
     $contenido = curl_exec($curl);
     $estado = curl_getinfo($curl, CURLINFO_HTTP_CODE);
     if ($contenido === false) {
@@ -103,7 +119,8 @@ function consultarAgenticMail(string $token, string $ruta, array $query = [], ?a
         throw new RuntimeException('Agentic Mail rechazó el acceso. Revisa el token y su acceso al buzón.');
     }
     if ($estado === 429) {
-        throw new RuntimeException('Hostinger limitó las consultas temporalmente. Intenta de nuevo más tarde.');
+        $segundos = defined('CURLINFO_RETRY_AFTER') ? (int) curl_getinfo($curl, CURLINFO_RETRY_AFTER) : 0;
+        throw new LimiteAgenticMail($segundos);
     }
     $respuesta = is_string($contenido) ? json_decode($contenido, true) : null;
     if ($estado !== 200 || !is_array($respuesta['data'] ?? null)) {

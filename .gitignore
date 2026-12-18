@@ -4,6 +4,7 @@
 !/.env.example
 
 # Archivos temporales y logs
+/logs/lista-blanca-estado.json*
 /debug_*.txt
 /debug_*.log
 *.log

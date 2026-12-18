@@ -70,11 +70,13 @@ La limpieza automática empieza desactivada en todos los buzones. Aplica `sql/mi
 */15 * * * * /usr/bin/php /ruta/ticket/admin/mail/ejecutar_limpieza_automatica.php
 ```
 
-Para habilitar **Buzones → Lista blanca global**, aplica también `sql/migrations/20261218_hostinger_lista_blanca.sql`. Programa una tarea independiente cada minuto. Revisa Spam en todos los buzones del dominio accesibles con `HOSTINGER_AGENTIC_MAIL_TOKEN`, aun sin reglas activas. El token necesita permisos para listar carpetas, leer y mover mensajes. Una lista vacía desactiva la revisión de Spam. Si la revisión anterior sigue activa, se omite el nuevo inicio. Los buzones ocupados por la limpieza se revisan en la siguiente pasada.
+Para habilitar **Buzones → Lista blanca global**, aplica también `sql/migrations/20261218_hostinger_lista_blanca.sql`. Programa una tarea independiente cada 5 minutos. Revisa Spam en todos los buzones del dominio accesibles con `HOSTINGER_AGENTIC_MAIL_TOKEN`, aun sin reglas activas. El token necesita permisos para listar carpetas, leer y mover mensajes. Una lista vacía desactiva la revisión de Spam. Si la revisión anterior sigue activa, se omite el nuevo inicio. Los buzones ocupados por la limpieza se revisan en la siguiente pasada.
 
 ```cron
-* * * * * /usr/bin/php /ruta/ticket/admin/mail/ejecutar_lista_blanca.php
+*/5 * * * * /usr/bin/php /ruta/ticket/admin/mail/ejecutar_lista_blanca.php
 ```
+
+El cron inicia un turno cada 5 minutos. Espacia las peticiones de lista blanca un segundo y al alcanzar los 4 minutos termina el buzón en curso. Una vuelta puede requerir varios turnos. Guarda el siguiente buzón y las pausas en `logs/lista-blanca-estado.json`. Ante HTTP 429 detiene el turno y espera al menos un minuto, duplicando la pausa hasta 15 minutos si se repite el límite. Respeta un plazo superior indicado por Hostinger cuando cURL admite Retry-After.
 
 Cada entrada coincide con la dirección From o su dominio exacto, sin distinguir mayúsculas. No se comprueba la autenticidad del remitente. Los mensajes recuperados conservan su antigüedad y siguen sujetos a las reglas de limpieza de Entrada. Quitar una entrada no revierte traslados previos. Los lotes confirmados generan eventos `lista_blanca`.
 

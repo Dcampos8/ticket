@@ -1,6 +1,51 @@
 <?php
 declare(strict_types=1);
 
+function ordenarTurnoListaBlanca(array $ids, string $siguiente): array
+{
+    sort($ids, SORT_STRING);
+    foreach ($ids as $pos => $id) {
+        if (strcmp((string) $id, $siguiente) >= 0) {
+            return array_merge(array_slice($ids, $pos), array_slice($ids, 0, $pos));
+        }
+    }
+    return $ids;
+}
+
+// El cron mantiene el bloqueo global de MySQL durante todo el turno.
+function ejecutarTurnoListaBlanca(string $archivo, callable $revisar): int
+{
+    $avance = is_file($archivo) ? json_decode((string) file_get_contents($archivo), true) : [];
+    if (!is_array($avance) || !is_writable(dirname($archivo))) {
+        throw new RuntimeException('Verifica el archivo de avance y los permisos de logs/.');
+    }
+    if (($avance['hasta'] ?? 0) > time()) {
+        echo "Revisión en pausa por límite de Hostinger.\n";
+        return 0;
+    }
+    try {
+        $resultado = $revisar($avance);
+        unset($avance['hasta'], $avance['pausa']);
+    } catch (RuntimeException $e) {
+        if ($e->getCode() !== 429) {
+            throw $e;
+        }
+        $causa = $e->getPrevious() ?? $e;
+        $espera = $causa instanceof LimiteAgenticMail ? $causa->espera : 0;
+        $avance['pausa'] = min(900, 2 * ($avance['pausa'] ?? 30));
+        $segundos = max($espera, $avance['pausa']);
+        $avance['hasta'] = time() + $segundos;
+        echo "HTTP 429. Pausa de al menos {$segundos} segundos. Se retomará la revisión pendiente.\n";
+        $resultado = 1;
+    } finally {
+        if (file_put_contents($archivo . '.tmp', json_encode($avance, JSON_THROW_ON_ERROR)) === false
+            || !rename($archivo . '.tmp', $archivo)) {
+            throw new RuntimeException('No se pudo guardar el avance de la lista blanca en logs/.');
+        }
+    }
+    return $resultado;
+}
+
 function normalizarRemitentePermitido(string $valor): ?string
 {
     $valor = strtolower(trim($valor));
@@ -48,14 +93,14 @@ function recuperarSpamPermitido(string $token, string $id, array $lista): int
             continue;
         }
         if (in_array($uso, ['\junk', '\spam'], true)) {
-            $especiales[$ruta] = true;
+            $especiales[$ruta] = ($carpeta['messageCount'] ?? null) !== 0;
         } elseif ($uso === '' && preg_match('~^(?:INBOX[./])?(?:Spam|Junk|Correo no deseado)$~iD', $ruta)) {
-            $alternativas[$ruta] = true;
+            $alternativas[$ruta] = ($carpeta['messageCount'] ?? null) !== 0;
         }
     }
 
     $movidos = 0;
-    foreach (array_keys($especiales ?: $alternativas) as $ruta) {
+    foreach (array_keys(array_filter($especiales ?: $alternativas)) as $ruta) {
         $mensajes = $base . '/' . rawurlencode((string) $ruta) . '/messages';
         // Terminar la paginación antes de cambiar el contenido de la carpeta.
         $uids = [];
